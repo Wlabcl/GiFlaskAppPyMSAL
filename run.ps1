@@ -56,4 +56,12 @@ if (Test-Path ".\requirements.txt") {
 if (Test-Path ".\src\run.py") {
     Write-Host ">>> Запускаю run.py..."
     & $VenvPython .\src\run.py
+} else {
+    Write-Host ">>> Файл run.py не найден. Проверяю версию Python..."
+    & $VenvPython --version
+    
+    if ($env:VIRTUAL_ENV) {
+        Write-Host ">>> Деактивирую venv..."
+        deactivate
+    }
 }
