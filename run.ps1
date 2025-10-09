@@ -20,7 +20,7 @@ if (Test-Path ".\requirements.txt") {
     Write-Host ">>> Проверяю зависимости..."
 
     $reqFile = ".\requirements.txt"
-    $freezeFile = ".\.venv\Lib\site-packages\_installed.txt"
+    $freezeFile = ".\.venv\_installed.txt"
 
     # Обновляем pip
     & $VenvPython -m pip install --upgrade pip
