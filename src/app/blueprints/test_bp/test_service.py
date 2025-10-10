@@ -4,14 +4,10 @@ from openpyxl import load_workbook
 from openpyxl.styles.protection import Protection
 from openpyxl.worksheet.protection import SheetProtection
 from datetime import datetime
-import pdfplumber
 
-from dataclasses import dataclass, field
 from datetime import datetime
-import re
-from typing import List, Dict, Any
 
-from app.exceptions import CustomError
+
 
 
 
@@ -160,67 +156,152 @@ class BlockTabel:
         print("Файл сохранен и закрыт.")
 
 
-@dataclass
-class PdfPage:
-    page_number: int
-    text: str
-    tables: List[List[List[str]]] = field(default_factory=list)
 
 
-class PdfInvoiceReport:
-    """Единый класс: открывает PDF, извлекает текст и таблицы, парсит ключевые данные."""
+import io
+import re
+import pdfplumber
 
-    def __init__(self, pdf_path: str):
-        self.pdf_path = pdf_path
-        self.pages: List[PdfPage] = []
-        self.full_text: str = ""
-        self.fields: Dict[str, Any] = {}
 
-        self._load_pdf()
-        self._extract_fields()
+class PdfInvoiceParser:
+    def __init__(self, source_df: pd.DataFrame, pdf_column="pdf_content"):
+        self.df = source_df
+        self.pdf_column = pdf_column
 
-    def _load_pdf(self):
-        """Извлекает текст и таблицы из PDF."""
-        with pdfplumber.open(self.pdf_path) as pdf:
-            for num, page in enumerate(pdf.pages, start=1):
-                text = page.extract_text() or ""
-                tables = page.extract_tables() or []
-                self.pages.append(PdfPage(num, text, tables))
-                self.full_text += text
+    def extract_text_tables(self, pdf_bytes):
+        with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+            text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+            tables = [page.extract_tables() for page in pdf.pages]
+        return text, [row for page in tables for tbl in page for row in tbl if any(row)]
 
-    def _extract_fields(self):
-        """Парсит ключевые значения из текста."""
-        text = self.full_text
+    def find(self, pattern, text, flags=0):
+        m = re.search(pattern, text, flags)
+        return m.group(1).strip() if m else None
 
-        def find(pattern: str):
-            m = re.search(pattern, text)
-            return m.group(1) if m else None
+    def parse_pdf(self, text, flat_tables):
+        # Проверка структуры
+        if not text or not text.strip().startswith("Faktura VAT nr"):
+            # Возвращаем пустые значения
+            return {
+                "Faktura VAT nr": None,
+                "SPRZEDAWCA": None,
+                "Data wystawienia": None,
+                "Data sprzedaży": None,
+                "Sposób zapłaty": None,
+                "Termin płatności": None,
+                "NABYWCA": None,
+                "Nr dokumentu": None,
+                "Data (WZ)": None,
+                "Nr zamówienia": None,
+                "Data (Zamówienia)": None,
+                "Lp.": None,
+                "Indeks katalogowy": None,
+                "Nazwa produktu": None,
+                "PKWiU": None,
+                "J.m.": None,
+                "Ilość": None,
+                "Cena": None,
+                "Wartość Netto": None,
+                "Podatek VAT": None,
+                "Wartość Brutto": None,
+                "Kwota Netto": None,
+                "Stawka Vat (%)": None,
+                "Kwota Vat": None,
+                "Kwota Brutto": None,
+                "Handlowiec": None,
+                "Budowa": None,
+                "Adres": None,
+                "Odpowiedzialny": None,
+                "IsInvoice": False,  # метка для фильтрации
+            }
 
-        def find_all(pattern: str):
-            return re.findall(pattern, text)
-
-        self.fields = {
-            "invoice_number": find(r"Faktura VAT nr:\s*([A-Z0-9\/\-]+)"),
-            "nip_list": find_all(r"NIP[:\s]*([0-9]{10})"),
-            "issue_date": find(r"Data wystawienia\s*:\s*([\d\-]+)"),
-            "sale_date": find(r"Data sprzedaży\s*:\s*([\d\-]+)"),
-            "total_net": find(r"RAZEM[:\s]*([\d,]+)"),
-            "total_brut": find(r"Do zapłaty[:\s]*([\d,]+)")
+        d = {
+            "Faktura VAT nr": self.find(r"Faktura VAT nr:\s*([A-Z0-9/\-]+)", text),
+            "SPRZEDAWCA": self.find(r"SPRZEDAWCA.*?\n(.*?)Data", text, re.S),
+            "Data wystawienia": self.find(r"Data wystawienia\s*:\s*([\d\-]+)", text),
+            "Data sprzedaży": self.find(r"Data sprzedaży\s*:\s*([\d\-]+)", text),
+            "Sposób zapłaty": self.find(r"Sposób zapłaty\s*([^\n]*)", text),
+            "Termin płatności": self.find(r"Termin płatności\s*([\d\-]+)", text),
+            "NABYWCA": self.find(r"NABYWCA.*?\n(.*?)NIP", text, re.S),
+            "Handlowiec": self.find(r"Handlowiec:\s*(.*)", text),
+            "Budowa": self.find(r"Budowa:\s*(.*)", text),
+            "IsInvoice": True,
         }
 
-        # разделяем NIP продавца и покупателя
-        if len(self.fields["nip_list"]) > 1:
-            self.fields["seller_nip"], self.fields["buyer_nip"] = self.fields["nip_list"][:2]
-        else:
-            self.fields["seller_nip"] = self.fields["nip_list"][0] if self.fields["nip_list"] else None
-            self.fields["buyer_nip"] = None
+        budowa_match = re.search(r"Budowa:.*\n(.*)\n(.*)", text)
+        if budowa_match:
+            d["Adres"], d["Odpowiedzialny"] = budowa_match.groups()
 
-    def as_dict(self) -> Dict[str, Any]:
-        """Сводит результат в единый словарь."""
-        return {
-            "file": self.pdf_path,
-            "fields": self.fields,
-            "full_text": self.full_text,
-            "pages": [p.__dict__ for p in self.pages]
-        }
+        # Основные таблицы
+        for row in flat_tables:
+            if row[0] == '1' or (row[0] and re.match(r"^\d+$", row[0])):
+                (
+                    d["Lp."],
+                    d["Indeks katalogowy"],
+                    d["PKWiU"],
+                    d["J.m."],
+                    d["Ilość"],
+                    d["Cena"],
+                    d["Wartość Netto"],
+                    d["Podatek VAT"],
+                    _,
+                    d["Wartość Brutto"]
+                ) = (row + [None] * 10)[:10]
+                idx = flat_tables.index(row)
+                if idx + 1 < len(flat_tables) and flat_tables[idx + 1][0] is None:
+                    d["Nazwa produktu"] = flat_tables[idx + 1][1]
+                break
 
+        # Таблицы итогов и заказов
+        for row in flat_tables:
+            row_join = " ".join(str(x) for x in row)
+            if len(row) >= 5 and all(x for x in row[-3:]):
+                d["Kwota Netto"], d["Kwota Vat"], d["Kwota Brutto"] = row[0], row[-2], row[-1]
+            if "Stawka" in row_join:
+                d["Stawka Vat (%)"] = re.sub(r"[^\d,]", "", row_join)
+            if "WZ" in row_join:
+                d["Nr dokumentu"], d["Data (WZ)"] = row[0], row[1]
+            if "ZF" in row_join:
+                d["Nr zamówienia"], d["Data (Zamówienia)"] = row[0], row[1]
+
+        return d
+
+    def run(self):
+        results = []
+        for _, row in self.df.iterrows():
+            pdf_bytes = row[self.pdf_column]
+            text, flat_tables = self.extract_text_tables(pdf_bytes)
+            parsed = self.parse_pdf(text, flat_tables)
+            results.append({**row.to_dict(), **parsed})
+        return pd.DataFrame(results)
+
+
+# === Пример использования ===
+# df_spo: DataFrame из SharePoint (например, через Office365 REST API)
+# колонки: ['FileName', 'Created', 'Vendor', 'pdf_content']
+# parser = PdfInvoiceParser(df_spo, pdf_column="pdf_content")
+# report_df = parser.run()
+# report_df.to_excel("Invoices_Report.xlsx", index=False)
+
+
+
+
+
+# pdf_path = r"tmp\app\data\F-0026_10_2025_PO.pdf"
+# with pdfplumber.open(pdf_path) as pdf:
+#     full_text = ""
+#     for page_num, page in enumerate(pdf.pages, start=1):
+#         # Извлечение текста
+#         text = page.extract_text()
+#         print(f"--- Страница {page_num} ---")
+#         print(text)
+#         full_text += text or ""
+
+#         # Извлечение таблиц
+#         tables = page.extract_tables()
+#         for i, table in enumerate(tables, start=1):
+#             print(f"\n-------------Таблица {i} на странице {page_num}:")
+#             for row in table:
+#                 print(row)
+# print("\n-------------Полный текст документа:")
+# print(full_text)

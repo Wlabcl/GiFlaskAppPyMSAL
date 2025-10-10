@@ -2,7 +2,7 @@ from flask import render_template, redirect, request, url_for
 
 from . import test_bp
 from .views import TestView
-from .test_service import TestFolderName, BlockTabel, PdfInvoiceReport
+from .test_service import TestFolderName, BlockTabel#, PdfInvoiceReport
 
 from app.my_routes.base_route import BaseRoute
 
@@ -11,15 +11,38 @@ import json
 test_view = TestView()
 
 
-tmp_data = r'tmp\app\data\site_sbl_list_items.json'
-pdf_path = r"tmp\app\data\F-0026_10_2025_PO.pdf"
-
-
 class TestRoute(BaseRoute):
-    """Тестовый маршрут, использующий базовый класс BaseRoute."""
+
+    def get_messages_report(self):
+        try:
+            user_prefix = 'faktury'#'v.pivavarchyk'
+
+            client, err = self.get_client("test")
+            if err: return err
+
+            data = client.get_messages_with_attachments(
+                user_id=f"{user_prefix}@sblgroup.pl",
+                year=2025,
+                month=10,
+                excluded_prefixes="transfer",
+                sender="efaktury@forbuild.eu",
+            )
+
+            return self.success(data)
+        except Exception as e:
+            return self.error(e)
+
+    # def get_pdf_data(self):
+    #     pdf_path = r"tmp\app\data\F-0026_10_2025_PO.pdf"
+    #     try:
+    #         data = PdfInvoiceReport(pdf_path).as_dict()
+    #         return self.success(data)
+    #     except Exception as e:
+    #         return self.error(e)
 
     def get_drive_folder_name(self):
         try:
+            tmp_data = r'tmp\app\data\site_sbl_list_items.json'
             with open(tmp_data, "r", encoding="utf-8") as f:
                 json_data = json.load(f)
             processed = TestFolderName(json_data).test()
@@ -52,43 +75,26 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-    def get_pdf_data(self):
-        try:
-            data = PdfInvoiceReport(pdf_path).as_dict()
-            return self.success(data)
-        except Exception as e:
-            return self.error(e)
 
-    def get_messages_report(self):
-        try:
-            user_prefix = 'faktury'#'v.pivavarchyk'
-
-            client, err = self.get_client("test")
-            if err: return err
-
-            data = client.get_ForBuild_invoices(f'{user_prefix}@sblgroup.pl')
-            return self.success(data)
-        except Exception as e:
-            return self.error(e)
 
 
 @test_bp.route('/')
 def index():
     return test_view.index()
 
-@test_bp.route("/test/<client_name>", methods=["GET"])
+@test_bp.route("/<client_name>", methods=["GET"])
 def test_route_1(client_name):
     return TestRoute(client_name).get_drive_folder_name()
 
-@test_bp.route("/test/blockedxlsxlists/<client_name>", methods=["GET"])
+@test_bp.route("/blockedxlsxlists/<client_name>", methods=["GET"])
 def test_route_2(client_name):
     return TestRoute(client_name).get_blocked_ew_xlsx_lists()
 
-@test_bp.route("/test/pdf/<client_name>", methods=["GET"])
+@test_bp.route("/pdf/<client_name>", methods=["GET"])
 def test_route_3(client_name):
     return TestRoute(client_name).get_pdf_data()
 
-@test_bp.route("/test/forbuild/<client_name>", methods=["GET"])
+@test_bp.route("/forbuild/<client_name>", methods=["GET"])
 def test_route_4(client_name):
     return TestRoute(client_name).get_messages_report()
 
