@@ -1,0 +1,28 @@
+{% extends "test_bp/base.html" %}
+
+{% block content %}
+<h1>{{ title }} — Тестовые маршруты</h1>
+
+<h2>Маршруты без параметров:</h2>
+<ul>
+  {% for name, url in url_pref.items() if url is string %}
+    <li><a href="{{ url }}">{{ name }}</a></li>
+  {% endfor %}
+</ul>
+
+<h2>Маршруты с client_name:</h2>
+<ul>
+  {% for name, urls in url_pref.items() if urls is iterable and not urls is string %}
+    <li>{{ name }}:
+      <ul>
+        {% for item in urls %}
+          <li>
+            <a href="{{ item.url }}">{{ item.client }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+    </li>
+  {% endfor %}
+</ul>
+
+{% endblock %}
