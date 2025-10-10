@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 import requests
 
 logger = logging.getLogger("GraphLogger")
-logger.setLevel(logging.DEBUG)
+logger.setLevel(logging.INFO)
 handler = logging.FileHandler("src/app/logs/graph.log", encoding="utf-8")
 handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
 logger.addHandler(handler)

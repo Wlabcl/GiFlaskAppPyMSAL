@@ -63,7 +63,7 @@ class TestRoute(BaseRoute):
         try:
             user_prefix = 'faktury'#'v.pivavarchyk'
 
-            client, err = self.get_client("mail")
+            client, err = self.get_client("test")
             if err: return err
 
             data = client.get_ForBuild_invoices(f'{user_prefix}@sblgroup.pl')
