@@ -1,5 +1,7 @@
 from flask import jsonify
-from app import clients
+import logging
+
+logger = logging.getLogger("BaseRoute")
 
 class BaseRoute:
     """Базовый класс для всех роутов. Содержит логику общих ответов и проверок."""
@@ -7,18 +9,25 @@ class BaseRoute:
     def __init__(self, client_name: str):
         self.client_name = client_name
 
-    # ---- Проверка клиента ----
     def get_client(self, client_type: str = None):
+        from app import clients
+
+        if not self.client_name:
+            return None, self.error("client_name not provided", 400)
         if self.client_name not in clients:
-            return None, self.error("unknown client", 404)
+            logger.warning(f"Unknown client: {self.client_name}")
+            return None, self.error(f"unknown client '{self.client_name}'", 404)
+
         client = clients[self.client_name]
+
         if client_type:
             if client_type not in client:
+                logger.warning(f"Unknown client type '{client_type}' for {self.client_name}")
                 return None, self.error(f"unknown client type '{client_type}'", 404)
             return client[client_type], None
+
         return client, None
 
-    # ---- Стандартные ответы ----
     def success(self, data, code=200):
         return jsonify({"status": "success", "processed": data}), code
 
