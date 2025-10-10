@@ -1,0 +1,17 @@
+/* Основной контейнер */
+body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    margin: 0;
+}
+
+main {
+    flex-grow: 1;
+}
+
+/* Футер */
+footer {
+    background-color: #f8f9fa; /* Цвет фона */
+    border-top: 1px solid #dee2e6; /* Тонкая линия сверху */
+}
