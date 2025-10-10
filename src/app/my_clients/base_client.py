@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 import requests
 
 logger = logging.getLogger("GraphLogger")
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 handler = logging.FileHandler("src/app/logs/graph.log", encoding="utf-8")
 handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
 logger.addHandler(handler)
@@ -50,8 +50,6 @@ class GraphBaseClient(ABC):
         r = requests.get(self._url(endpoint), headers=self._headers(), **kw)
         self._check(r)
         return r
-
-
 
     @abstractmethod
     def resource(self):
