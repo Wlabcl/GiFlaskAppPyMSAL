@@ -27,8 +27,13 @@ class TestRoute(BaseRoute):
                 excluded_prefixes="transfer",
                 sender="efaktury@forbuild.eu",
             )
-
-            return self.success(data)
+            uploaded = client.upload_all_attachments(
+                site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
+                drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
+                messages_df=data,
+                folder_path="FinanceData"
+            )
+            return self.success(uploaded)
         except Exception as e:
             return self.error(e)
 

@@ -1,6 +1,9 @@
 from .base_client import GraphBaseClient, log_methods
 from datetime import datetime
 import pandas as pd
+import os
+import base64
+import requests
 
 
 from dataclasses import dataclass, field, asdict
@@ -219,4 +222,88 @@ class TestClient(GraphBaseClient):
 
         # Конвертация в DataFrame
         df = messages_to_dataframe(messages_list)
-        return df.to_dict(orient="records")
+        return df#.to_dict(orient="records")
+
+    def upload_attachment_to_sharepoint(
+        self,
+        site_id: str,
+        drive_id: str,
+        attachment: MessageAttachment,
+        folder_path: str = "",
+    ):
+        """
+        Загружает одно вложение (PDF и т.п.) в библиотеку SharePoint.
+        :param site_id: ID сайта SharePoint
+        :param drive_id: ID библиотеки документов
+        :param attachment: объект MessageAttachment
+        :param folder_path: путь внутри библиотеки, например "Invoices/2025-10"
+        :return: JSON-ответ Graph API
+        """
+        # декодируем контент
+        content = base64.b64decode(attachment.contentBytes)
+        filename = attachment.name
+
+        # путь в библиотеке
+        if folder_path:
+            folder_path = folder_path.strip("/")
+
+        upload_url = (
+            f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}/{filename}:/content"
+            if folder_path
+            else f"/sites/{site_id}/drives/{drive_id}/root:/{filename}:/content"
+        )
+
+        # PUT запрос для загрузки
+        resp = requests.put(
+            f"{self.base_url}{upload_url}",
+            headers={"Authorization": f"Bearer {self.auth.get_token()}"},
+            data=content,
+        )
+
+        if not resp.ok:
+            raise RuntimeError(f"Ошибка загрузки {filename}: {resp.status_code} {resp.text}")
+        return resp.json()
+
+    def upload_all_attachments(
+        self,
+        site_id: str,
+        drive_id: str,
+        messages_df: pd.DataFrame,
+        folder_path: str = "",
+    ):
+        """
+        Загружает все вложения из DataFrame (pdf и т.п.) в SharePoint.
+        :param site_id: ID сайта
+        :param drive_id: ID библиотеки
+        :param messages_df: DataFrame, полученный из get_messages_with_attachments()
+        :param folder_path: путь в библиотеке (например: "Invoices/2025-10")
+        """
+        uploaded = []
+        for _, row in messages_df.iterrows():
+            if not row.get("contentBytes"):
+                continue
+            attachment = MessageAttachment(
+                client=self,
+                user_id=row["message_id"],  # технически не используется здесь
+                message_id=row["message_id"],
+                attachment_id=None,
+                name=row["attachment_name"],
+                contentType=row["contentType"],
+                size=row["size"],
+            )
+            attachment._contentBytes = row["contentBytes"]
+            try:
+                info = self.upload_attachment_to_sharepoint(site_id, drive_id, attachment, folder_path)
+                uploaded.append({
+                    "name": row["attachment_name"],
+                    "status": "uploaded",
+                    "url": info.get("webUrl", "")
+                })
+            except Exception as e:
+                uploaded.append({
+                    "name": row["attachment_name"],
+                    "status": "error",
+                    "error": str(e)
+                })
+        return uploaded
+
