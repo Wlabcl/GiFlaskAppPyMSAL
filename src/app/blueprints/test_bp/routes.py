@@ -2,7 +2,7 @@ from flask import render_template, redirect, request, url_for
 
 from . import test_bp
 from .views import TestView
-from .test_service import TestFolderName, BlockTabel#, PdfInvoiceReport
+from .test_service import TestFolderName, BlockTabel, PdfInvoiceParser
 
 from app.my_routes.base_route import BaseRoute
 
@@ -20,20 +20,25 @@ class TestRoute(BaseRoute):
             client, err = self.get_client("test")
             if err: return err
 
-            data = client.get_messages_with_attachments(
+            df = client.get_messages_with_attachments(
                 user_id=f"{user_prefix}@sblgroup.pl",
-                year=2025,
-                month=10,
+                # year=2025,
+                # month=10,
                 excluded_prefixes="transfer",
                 sender="efaktury@forbuild.eu",
             )
-            uploaded = client.upload_all_attachments(
-                site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
-                drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
-                messages_df=data,
-                folder_path="FinanceData"
-            )
-            return self.success(uploaded)
+            parser = PdfInvoiceParser(df, pdf_column="contentBytes")
+            parser_df = parser.run()
+            parser_df.drop(columns=["contentBytes"], inplace=True, errors="ignore")
+            # parser_df.to_excel("output.xlsx", index=False, engine="openpyxl")
+
+            # uploaded = client.upload_all_attachments(
+            #     site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
+            #     drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
+            #     messages_df=df,
+            #     folder_path="ForBuild"
+            # )
+            return self.success(parser_df.to_dict(orient="records"))
         except Exception as e:
             return self.error(e)
 

@@ -1,12 +1,11 @@
 from .base_client import GraphBaseClient, log_methods
 from datetime import datetime
 import pandas as pd
-import os
 import base64
 import requests
 
 
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from typing import List, Optional
 import pandas as pd
 
@@ -239,6 +238,9 @@ class TestClient(GraphBaseClient):
         :param folder_path: путь внутри библиотеки, например "Invoices/2025-10"
         :return: JSON-ответ Graph API
         """
+        
+        self.set_resource("sites")
+        
         # декодируем контент
         content = base64.b64decode(attachment.contentBytes)
         filename = attachment.name
@@ -248,7 +250,7 @@ class TestClient(GraphBaseClient):
             folder_path = folder_path.strip("/")
 
         upload_url = (
-            f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}/{filename}:/content"
+            f"/{self.resource()}/{site_id}/drives/{drive_id}/root:/{folder_path}/{filename}:/content"
             if folder_path
             else f"/sites/{site_id}/drives/{drive_id}/root:/{filename}:/content"
         )

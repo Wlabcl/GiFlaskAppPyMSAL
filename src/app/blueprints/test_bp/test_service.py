@@ -5,11 +5,6 @@ from openpyxl.styles.protection import Protection
 from openpyxl.worksheet.protection import SheetProtection
 from datetime import datetime
 
-from datetime import datetime
-
-
-
-
 
 test_info = {
     "sites": {
@@ -158,131 +153,134 @@ class BlockTabel:
 
 
 
-import io
-import re
-import pdfplumber
+from dataclasses import dataclass, asdict
+from typing import List, Optional
+import pdfplumber, io, re, base64, pandas as pd
+
+@dataclass
+class PdfInvoiceItem:
+    """Одна строка из таблицы товаров"""
+    lp: str
+    index: str
+    name: str
+    quantity: str
+    unit_price: str
+    net_value: str
+    vat_rate: str
+    gross_value: str
+
+@dataclass
+class PdfInvoice:
+    invoice_number: str
+    seller: str
+    buyer: str
+    issue_date: str
+    sale_date: str
+    payment_term: str
+    construction: str
+    address: str
+    responsible: str
+    items: list  # список PdfInvoiceItem
+
+    def to_records(self):
+        """Разворачивает в список словарей для DataFrame."""
+        base = asdict(self)
+        items = base.pop("items", [])
+        records = []
+        for item in items:
+            if hasattr(item, "__dataclass_fields__"):
+                records.append({**base, **asdict(item)})
+            elif isinstance(item, dict):
+                records.append({**base, **item})
+        if not records:
+            records.append(base)
+        return records
+
 
 
 class PdfInvoiceParser:
-    def __init__(self, source_df: pd.DataFrame, pdf_column="pdf_content"):
+    def __init__(self, source_df: pd.DataFrame, pdf_column="contentBytes"):
         self.df = source_df
         self.pdf_column = pdf_column
 
+    def _decode(self, content):
+        if isinstance(content, str):
+            return base64.b64decode(content)
+        return content
+
     def extract_text_tables(self, pdf_bytes):
+        """Извлекает текст и таблицы из PDF. Поддерживает base64."""
+        # если передана строка — декодируем
+        if isinstance(pdf_bytes, str):
+            try:
+                pdf_bytes = base64.b64decode(pdf_bytes)
+            except Exception:
+                raise ValueError("Передана строка, не являющаяся корректной base64-кодировкой PDF")
+
         with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
             text = "\n".join(page.extract_text() or "" for page in pdf.pages)
-            tables = [page.extract_tables() for page in pdf.pages]
-        return text, [row for page in tables for tbl in page for row in tbl if any(row)]
+            tables = [row for page in pdf.pages for tbl in (page.extract_tables() or []) for row in tbl if any(row)]
+        return text, tables
 
-    def find(self, pattern, text, flags=0):
+    def parse_invoice(self, text, tables):
+        if not text or not text.strip().startswith("Faktura VAT nr"):
+            return None
+
+        invoice_number = self._find(r"Faktura VAT nr:\s*([A-Z0-9/\-]+)", text)
+        seller = self._find(r"SPRZEDAWCA.*?\n(.*?)Data", text, re.S)
+        buyer = self._find(r"NABYWCA.*?\n(.*?)NIP", text, re.S)
+        issue_date = self._find(r"Data wystawienia\s*:\s*([\d\-]+)", text)
+        sale_date = self._find(r"Data sprzedaży\s*:\s*([\d\-]+)", text)
+        payment_term = self._find(r"Termin płatności\s*([\d\-]+)", text)
+        construction = self._find(r"Budowa:\s*(.*)", text)
+        address = self._find(r"Budowa:.*\n(.*)\n", text)
+        responsible = self._find(r"Odpowiedzialny:\s*(.*)", text)
+
+        items = []
+        for row in tables:
+            if len(row) >= 9 and re.match(r"^\d+$", str(row[0])):
+                try:
+                    items.append(PdfInvoiceItem(
+                        lp=row[0],
+                        index=row[1],
+                        name=row[2],
+                        quantity=row[4],
+                        unit_price=row[5],
+                        net_value=row[6],
+                        vat_rate=row[7],
+                        gross_value=row[9] if len(row) > 9 else None
+                    ))
+                except Exception:
+                    continue
+
+        return PdfInvoice(
+            invoice_number=invoice_number,
+            seller=seller,
+            buyer=buyer,
+            issue_date=issue_date,
+            sale_date=sale_date,
+            payment_term=payment_term,
+            construction=construction,
+            address=address,
+            responsible=responsible,
+            items=items
+        )
+
+    def _find(self, pattern, text, flags=0):
         m = re.search(pattern, text, flags)
         return m.group(1).strip() if m else None
-
-    def parse_pdf(self, text, flat_tables):
-        # Проверка структуры
-        if not text or not text.strip().startswith("Faktura VAT nr"):
-            # Возвращаем пустые значения
-            return {
-                "Faktura VAT nr": None,
-                "SPRZEDAWCA": None,
-                "Data wystawienia": None,
-                "Data sprzedaży": None,
-                "Sposób zapłaty": None,
-                "Termin płatności": None,
-                "NABYWCA": None,
-                "Nr dokumentu": None,
-                "Data (WZ)": None,
-                "Nr zamówienia": None,
-                "Data (Zamówienia)": None,
-                "Lp.": None,
-                "Indeks katalogowy": None,
-                "Nazwa produktu": None,
-                "PKWiU": None,
-                "J.m.": None,
-                "Ilość": None,
-                "Cena": None,
-                "Wartość Netto": None,
-                "Podatek VAT": None,
-                "Wartość Brutto": None,
-                "Kwota Netto": None,
-                "Stawka Vat (%)": None,
-                "Kwota Vat": None,
-                "Kwota Brutto": None,
-                "Handlowiec": None,
-                "Budowa": None,
-                "Adres": None,
-                "Odpowiedzialny": None,
-                "IsInvoice": False,  # метка для фильтрации
-            }
-
-        d = {
-            "Faktura VAT nr": self.find(r"Faktura VAT nr:\s*([A-Z0-9/\-]+)", text),
-            "SPRZEDAWCA": self.find(r"SPRZEDAWCA.*?\n(.*?)Data", text, re.S),
-            "Data wystawienia": self.find(r"Data wystawienia\s*:\s*([\d\-]+)", text),
-            "Data sprzedaży": self.find(r"Data sprzedaży\s*:\s*([\d\-]+)", text),
-            "Sposób zapłaty": self.find(r"Sposób zapłaty\s*([^\n]*)", text),
-            "Termin płatności": self.find(r"Termin płatności\s*([\d\-]+)", text),
-            "NABYWCA": self.find(r"NABYWCA.*?\n(.*?)NIP", text, re.S),
-            "Handlowiec": self.find(r"Handlowiec:\s*(.*)", text),
-            "Budowa": self.find(r"Budowa:\s*(.*)", text),
-            "IsInvoice": True,
-        }
-
-        budowa_match = re.search(r"Budowa:.*\n(.*)\n(.*)", text)
-        if budowa_match:
-            d["Adres"], d["Odpowiedzialny"] = budowa_match.groups()
-
-        # Основные таблицы
-        for row in flat_tables:
-            if row[0] == '1' or (row[0] and re.match(r"^\d+$", row[0])):
-                (
-                    d["Lp."],
-                    d["Indeks katalogowy"],
-                    d["PKWiU"],
-                    d["J.m."],
-                    d["Ilość"],
-                    d["Cena"],
-                    d["Wartość Netto"],
-                    d["Podatek VAT"],
-                    _,
-                    d["Wartość Brutto"]
-                ) = (row + [None] * 10)[:10]
-                idx = flat_tables.index(row)
-                if idx + 1 < len(flat_tables) and flat_tables[idx + 1][0] is None:
-                    d["Nazwa produktu"] = flat_tables[idx + 1][1]
-                break
-
-        # Таблицы итогов и заказов
-        for row in flat_tables:
-            row_join = " ".join(str(x) for x in row)
-            if len(row) >= 5 and all(x for x in row[-3:]):
-                d["Kwota Netto"], d["Kwota Vat"], d["Kwota Brutto"] = row[0], row[-2], row[-1]
-            if "Stawka" in row_join:
-                d["Stawka Vat (%)"] = re.sub(r"[^\d,]", "", row_join)
-            if "WZ" in row_join:
-                d["Nr dokumentu"], d["Data (WZ)"] = row[0], row[1]
-            if "ZF" in row_join:
-                d["Nr zamówienia"], d["Data (Zamówienia)"] = row[0], row[1]
-
-        return d
 
     def run(self):
         results = []
         for _, row in self.df.iterrows():
-            pdf_bytes = row[self.pdf_column]
-            text, flat_tables = self.extract_text_tables(pdf_bytes)
-            parsed = self.parse_pdf(text, flat_tables)
-            results.append({**row.to_dict(), **parsed})
+            pdf_bytes = self._decode(row[self.pdf_column])
+            text, tables = self.extract_text_tables(pdf_bytes)
+            inv = self.parse_invoice(text, tables)
+            if not inv:
+                continue
+            for rec in inv.to_records():
+                results.append({**row.to_dict(), **rec})
         return pd.DataFrame(results)
-
-
-# === Пример использования ===
-# df_spo: DataFrame из SharePoint (например, через Office365 REST API)
-# колонки: ['FileName', 'Created', 'Vendor', 'pdf_content']
-# parser = PdfInvoiceParser(df_spo, pdf_column="pdf_content")
-# report_df = parser.run()
-# report_df.to_excel("Invoices_Report.xlsx", index=False)
-
 
 
 
