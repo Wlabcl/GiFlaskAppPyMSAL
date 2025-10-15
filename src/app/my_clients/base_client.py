@@ -51,12 +51,21 @@ class GraphBaseClient(ABC):
         self._check(r)
         return r
 
+    def post(self, endpoint, json=None, **kw):
+        r = requests.post(self._url(endpoint), headers=self._headers(), json=json, **kw)
+        self._check(r)
+        return r
+
+    def patch(self, endpoint, json=None, **kw):
+        r = requests.patch(self._url(endpoint), headers=self._headers(), json=json, **kw)
+        self._check(r)
+        return r
+
+    def delete(self, endpoint, **kw):
+        r = requests.delete(self._url(endpoint), headers=self._headers(), **kw)
+        self._check(r)
+        return r
+
     @abstractmethod
     def resource(self):
         pass
-
-
-    def post(self, endpoint, data=None, json=None, **kw):
-        r = requests.post(self._url(endpoint), headers=self._headers(), data=data, json=json, **kw)
-        self._check(r)
-        return r
