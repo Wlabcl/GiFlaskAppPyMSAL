@@ -1,15 +1,16 @@
-import json
-import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles.protection import Protection
 from openpyxl.worksheet.protection import SheetProtection
 from datetime import datetime
+from dataclasses import dataclass, asdict
+import pdfplumber, io, re, base64, json, pandas as pd
 
 
 test_info = {
     "sites": {
         "sbl_gruop_hub_site_id": "sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
         "sbl_hr_site_id": "sblgroupspzoo.sharepoint.com,cc6a09e9-4f2f-476e-9ab7-7d87bd78f000,93327250-5859-4a4c-8602-790a2eeb3ae8",
+        "sbl_inwestycji_id": "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae",
         "sbl_site_id": "sblgroupspzoo.sharepoint.com,b5464c56-0025-4782-9f2b-6604cd428b3c,5e59d4e4-526a-4f0a-8ec4-da078284370c"
     },
     "drives": {
@@ -20,6 +21,7 @@ test_info = {
     "lists": {
         "FinanceData_list_id": "09e0387d-f48f-47ed-ac90-861997427ed6",
         "Shared_Documents_list_id": "9887d72e-64c0-47a3-995e-3666b419ac08",
+        "Lista Pracownikw": "60c55387-c082-409a-bd28-ac1f34953abb",
     },
     "items": {
         "folder_id": "5834"
@@ -29,7 +31,7 @@ test_info = {
 
 class TestFolderName:
     """
-    Обработка списка элементов SharePoint и преобразование в DataFrame.
+    Обработка структуры папок SharePoint для построения списка сотрудников.
     """
     _items_data: pd.DataFrame
     test_data: pd.DataFrame
@@ -45,18 +47,15 @@ class TestFolderName:
     def bild_df_of_list_items(cls, data_df: pd.DataFrame):
         all_workers = []
 
-        if not data_df or "processed" not in data_df:
-            raise ValueError("Некорректные данные: отсутствует ключ 'processed'")
-        
-        df = pd.DataFrame(data_df["processed"])
-
+        df = pd.DataFrame(data_df)
         if df.empty:
             print("⚠️ Нет элементов для обработки")
             cls.test_data = pd.DataFrame()
+            return
 
         folders_df = df[df["type"] == "folder"].copy()
-        prefix_1 = "SBL - tmp/Pracownicy/"#SBL Group/"#_JDG Labazhevich/"
-        
+        prefix_1 = "SBL - tmp/Pracownicy/"
+
         counteragents = folders_df[
             folders_df["path"].str.startswith(prefix_1, na=False)
             & ~folders_df["path"].str[len(prefix_1):].str.contains("/", na=False)
@@ -64,17 +63,60 @@ class TestFolderName:
 
         for counteragent in counteragents["name"]:
             prefix_2 = prefix_1 + counteragent + "/"
-        
+
             workers = folders_df[
                 folders_df["path"].str.startswith(prefix_2, na=False)
                 & ~folders_df["path"].str[len(prefix_2):].str.contains("/", na=False)
-                & (folders_df["name"].str.split().str.len() == 2)
-            ][["name"]].copy()
-            workers["counteragent"] = counteragent
+            ][["name", "path"]].copy()
+
+            workers["Firma"] = counteragent
             all_workers.append(workers)
-        
+
         cls.test_data = pd.concat(all_workers, ignore_index=True)
-        print(len(cls.test_data))
+
+    def _parse_name(self, folder_name: str):
+        """Парсит имя и фамилию из названия папки."""
+        clean_name = (
+            folder_name.replace("_", " ")
+            .replace("-", " ")
+            .replace("  ", " ")
+            .strip()
+        )
+
+        # Убираем лишние суффиксы вроде дат или UoP
+        clean_name = re.sub(r"\b(UoP|B2B|UZ|zleceni[ea]?)\b", "", clean_name, flags=re.I)
+        clean_name = re.sub(r"\b\d{1,2}\.\d{1,2}\.\d{2,4}\b", "", clean_name)  # даты
+        clean_name = re.sub(r"\s+", " ", clean_name).strip()
+
+        parts = clean_name.split()
+        nazwisko = parts[0].capitalize() if len(parts) > 0 else ""
+        imie = parts[1].capitalize() if len(parts) > 1 else ""
+        return imie, nazwisko
+
+    def to_employees_records(self):
+        """Преобразует найденные папки в таблицу для загрузки в список Pracownicy."""
+        records = []
+        for _, row in self.test_data.iterrows():
+            folder_name = row["name"]
+            firma = row["Firma"]
+            path = row["path"]
+
+            imie, nazwisko = self._parse_name(folder_name)
+
+            record = {
+                "Title": f"{nazwisko} {imie}",
+                "Imię": imie,
+                "Nazwisko": nazwisko,
+                "Firma": firma,
+                "Stanowisko": "NaN",
+                "Obywatelstwo": "NaN",
+                "Dokument": path,
+            }
+            records.append(record)
+
+        df = pd.DataFrame(records)
+        print(len(df))
+        return df.sort_values(by=["Firma", "Nazwisko", "Imię"], ignore_index=True)
 
 
 class BlockTabel:
@@ -151,12 +193,6 @@ class BlockTabel:
         print("Файл сохранен и закрыт.")
 
 
-
-
-from dataclasses import dataclass, asdict
-from typing import List, Optional
-import pdfplumber, io, re, base64, pandas as pd
-
 @dataclass
 class PdfInvoiceItem:
     """Одна строка из таблицы товаров"""
@@ -195,7 +231,6 @@ class PdfInvoice:
         if not records:
             records.append(base)
         return records
-
 
 
 class PdfInvoiceParser:
@@ -282,24 +317,3 @@ class PdfInvoiceParser:
                 results.append({**row.to_dict(), **rec})
         return pd.DataFrame(results)
 
-
-
-
-# pdf_path = r"tmp\app\data\F-0026_10_2025_PO.pdf"
-# with pdfplumber.open(pdf_path) as pdf:
-#     full_text = ""
-#     for page_num, page in enumerate(pdf.pages, start=1):
-#         # Извлечение текста
-#         text = page.extract_text()
-#         print(f"--- Страница {page_num} ---")
-#         print(text)
-#         full_text += text or ""
-
-#         # Извлечение таблиц
-#         tables = page.extract_tables()
-#         for i, table in enumerate(tables, start=1):
-#             print(f"\n-------------Таблица {i} на странице {page_num}:")
-#             for row in table:
-#                 print(row)
-# print("\n-------------Полный текст документа:")
-# print(full_text)
