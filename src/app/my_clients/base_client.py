@@ -44,7 +44,17 @@ class GraphBaseClient(ABC):
 
     def _check(self, resp):
         if not resp.ok:
-            raise RuntimeError(f"Erorr: {resp.status_code}: {resp.text}")
+            try:
+                detail = resp.json()
+            except Exception:
+                detail = resp.text
+            logger.error(
+                f"[HTTP ERROR] {resp.status_code} for {resp.request.method} {resp.url}\n"
+                # f"Request headers: {resp.request.headers}\n"
+                f"Request body: {getattr(resp.request, 'body', None)}\n"
+                f"Response: {detail}"
+            )
+            raise RuntimeError(f"Erorr: {resp.status_code}: {detail}")
 
     def get(self, endpoint, **kw):
         r = requests.get(self._url(endpoint), headers=self._headers(), **kw)

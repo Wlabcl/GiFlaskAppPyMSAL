@@ -4,6 +4,7 @@ from openpyxl.worksheet.protection import SheetProtection
 from datetime import datetime
 from dataclasses import dataclass, asdict
 import pdfplumber, io, re, base64, json, pandas as pd
+from app.my_clients.base_client import log_methods
 
 
 test_info = {
@@ -28,7 +29,7 @@ test_info = {
     }
 }
 
-
+@log_methods
 class TestFolderName:
     """
     Обработка структуры папок SharePoint для построения списка сотрудников.
@@ -108,8 +109,8 @@ class TestFolderName:
                 "Imię": imie,
                 "Nazwisko": nazwisko,
                 "Firma": firma,
-                "Stanowisko": "NaN",
-                "Obywatelstwo": "NaN",
+                "Stanowisko": None,
+                "Obywatelstwo": None,
                 "Dokument": path,
             }
             records.append(record)

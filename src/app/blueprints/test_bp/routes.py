@@ -3,12 +3,15 @@ from .views import TestView
 from .test_service import TestFolderName, BlockTabel, PdfInvoiceParser
 
 from app.my_routes.base_route import BaseRoute
+from app.my_clients.base_client import log_methods
 
 import pandas as pd
+from urllib.parse import quote
+import json
 
 test_view = TestView()
 
-
+@log_methods
 class TestRoute(BaseRoute):
 
     def get_employees_records(self):
@@ -18,6 +21,7 @@ class TestRoute(BaseRoute):
             drive_id = "b!VkxGtSUAgkefK2YEzUKLPOTUWV5qUgpPjsTaB4KENwwu14eYwGSjR5leNma0GawI"
             target_site_id = "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae"
             target_list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
+            site_path = "sblgroupspzoo.sharepoint.com:/sites/aaa-inwest"
 
             # ---- Получение клиента ----
             client, err = self.get_client("site")
@@ -29,48 +33,75 @@ class TestRoute(BaseRoute):
             folders = TestFolderName(data)
             employees_df = folders.to_employees_records()
 
+            if employees_df.empty:
+                return self.error("Нет найденных сотрудников")
+
             # ---- Очистка и подготовка ----
             employees_df = employees_df.replace({pd.NA: None})
-            processed = []
+            processed, skipped, errors = [], [], []
 
+            # ---- Проход по сотрудникам ----
             for _, row in employees_df.iterrows():
+                nazwisko = row.get("Nazwisko")
+                imie = row.get("Imię")
+
+                if not nazwisko or not imie:
+                    continue
+
+                dokument_url = f"https://sblgroupspzoo.sharepoint.com/sites/SBL/Shared Documents/{row.get('path')}"
                 fields = {
-                    "Nazwisko": row.get("Nazwisko"),
-                    "Imię": row.get("Imię"),
-                    "Firma": row.get("Firma"),
-                    "Stanowisko": row.get("Stanowisko"),
-                    "Obywatelstwo": row.get("Obywatelstwo"),
-                    "Dokument": {
-                        "Url": f"https://sblgroupspzoo.sharepoint.com/sites/SBL/Shared Documents/{row.get('path')}",
-                        "Description": "Folder pracownika"
-                    }
+                    "Nazwisko": nazwisko,
+                    "Imi_x0119_": imie,
+                    "FirmaLookupId": row.get("FirmaLookupId", 1),
+                    "StanowiskoLookupId": row.get("StanowiskoLookupId", 1),
+                    "ObywatelstwoLookupId": row.get("ObywatelstwoLookupId", 1),
+                    "Dokument": dokument_url
                 }
 
-                # --- проверка на дубликаты (по фамилии + имени)
+                # --- Проверка на дубликаты ---
+                nazwisko_q = quote(fields["Nazwisko"].replace("'", "''"))
+                imie_q = quote(fields["Imi_x0119_"].replace("'", "''"))
+
+                site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
+                site_resp_id = site_resp["id"]
+                print(site_resp_id)
+                print(type(site_resp_id))
+
                 check_query = (
-                    f"/sites/{target_site_id}/lists/{target_list_id}/items?"
-                    f"$filter=fields/Nazwisko eq '{fields['Nazwisko']}' and fields/Imię eq '{fields['Imię']}'"
+                    f"/sites/{site_resp_id}/lists/{target_list_id}/items?"
+                    f"$filter=fields/Nazwisko eq '{nazwisko_q}' and fields/Imi_x0119_ eq '{imie_q}'"
                 )
-                existing = client.get(check_query).json().get("value", [])
+
+                existing = client.get(
+                    check_query,
+                    headers={"Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly"}
+                ).json().get("value", [])
+                print(json.dumps(client.get(check_query).json(), indent=2, ensure_ascii=False))
+
                 if existing:
-                    print(f"⚠️ Пропущено (уже существует): {fields['Nazwisko']} {fields['Imię']}")
+                    skipped.append(f"{nazwisko} {imie}")
                     continue
 
                 try:
                     resp = client.post(
-                        f"/sites/{target_site_id}/lists/{target_list_id}/items",
+                        f"/sites/{site_path}/lists/{target_list_id}/items",
                         json={"fields": fields}
                     )
-                    processed.append(fields)
+                    processed.append({"Nazwisko": nazwisko, "Imię": imie})
                 except Exception as item_err:
-                    print(f"❌ Ошибка при добавлении {fields['Nazwisko']}: {item_err}")
+                    errors.append({"Nazwisko": nazwisko, "error": str(item_err)})
 
-            return self.success(processed)
+            summary = {
+                "processed": processed,
+                "skipped": skipped,
+                "errors": errors
+            }
+            return self.success(summary)
 
         except Exception as e:
             return self.error(e)
 
-        
+
     def get_blocked_ew_xlsx_lists(self):
         try:
             table_files = [
@@ -148,7 +179,7 @@ class TestRoute(BaseRoute):
             if err: return err
 
             # data = client.get_lists(site_id)
-            data = client.get_site_list_items(site_id, list_id)
+            data = client.get_list_columns(site_id, list_id)
 
             return self.success(data)
         except Exception as e:

@@ -32,8 +32,8 @@ class SiteClient(GraphBaseClient):
                     items.extend(self.get_drive_items(site_id, drive_id, path))
 
             endpoint = data.get("@odata.nextLink")
-            if endpoint and endpoint.startswith("https://graph.microsoft.com/v1.0"):
-                endpoint = endpoint.replace("https://graph.microsoft.com/v1.0", "")
+            if endpoint and endpoint.startswith(self.base_url):
+                endpoint = endpoint.replace(self.base_url, "")
 
         return items
 
@@ -58,7 +58,7 @@ class SiteClient(GraphBaseClient):
         return self.get(f"/sites/{site_id}/lists").json().get("value", [])
 
     def get_list_columns(self, site_id: str, list_id: str):
-        return self.get(f"/sites/{site_id}/lists/{list_id}/columns").json().get("value", [])
+        return self.get(f"/{self.resource()}/{site_id}/lists/{list_id}/columns").json().get("value", [])
 
     def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
         for item in items:
