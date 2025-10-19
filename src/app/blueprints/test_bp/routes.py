@@ -21,7 +21,11 @@ class TestRoute(BaseRoute):
             if err:
                 return err
 
-            df_data = client.get_worker_drives("SBL", "Documents", "SBL - tmp/Pracownicy")
+            df_data = client.get_worker_drives(
+                url_name="SBL",
+                drive_name="Documents",
+                folder_name="SBL - tmp/Pracownicy"
+            )
             folders = TestFolderName(df_data)
             employees_df = folders.get_result_data()
 
