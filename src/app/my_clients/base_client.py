@@ -44,22 +44,24 @@ class GraphBaseClient(ABC):
 
     def _check(self, resp):
         if not resp.ok:
-            try:
-                detail = resp.json()
-            except Exception:
-                detail = resp.text
-            logger.error(
-                f"[HTTP ERROR] {resp.status_code} for {resp.request.method} {resp.url}\n"
-                # f"Request headers: {resp.request.headers}\n"
-                f"Request body: {getattr(resp.request, 'body', None)}\n"
-                f"Response: {detail}"
-            )
-            raise RuntimeError(f"Erorr: {resp.status_code}: {detail}")
+            raise RuntimeError(f"Erorr: {resp.status_code}: {resp.text}")
 
     def get(self, endpoint, **kw):
         r = requests.get(self._url(endpoint), headers=self._headers(), **kw)
         self._check(r)
         return r
+
+    def get_all(self, endpoint, **kw):
+        all_data = []
+        next_url = endpoint
+        while next_url:
+            resp = self.get(next_url, **kw)
+            data = resp.json()
+            all_data.extend(data.get("value", []))
+            next_url = data.get("@odata.nextLink")
+            if next_url and next_url.startswith(self.base_url):
+                next_url = next_url.replace(self.base_url, "")
+        return all_data
 
     def post(self, endpoint, json=None, **kw):
         r = requests.post(self._url(endpoint), headers=self._headers(), json=json, **kw)
@@ -75,6 +77,54 @@ class GraphBaseClient(ABC):
         r = requests.delete(self._url(endpoint), headers=self._headers(), **kw)
         self._check(r)
         return r
+
+    def _paginate(self, endpoint, **kw):
+        """Генератор постраничных данных Graph API."""
+        next_url = endpoint
+        while next_url:
+            resp = self.get(next_url, **kw)
+            data = resp.json()
+            yield from data.get("value", [])
+            next_url = data.get("@odata.nextLink")
+            if next_url and next_url.startswith(self.base_url):
+                next_url = next_url.replace(self.base_url, "")
+
+    def download_file(self, url, dest_path):
+        """Скачивает файл по Graph URL (абсолютному или относительному)."""
+        full_url = url if url.startswith("https") else f"{self.base_url}/{url.lstrip('/')}"
+        with requests.get(full_url, headers=self._headers(), stream=True) as r:
+            self._check(r)
+            with open(dest_path, "wb") as f:
+                for chunk in r.iter_content(chunk_size=8192):
+                    f.write(chunk)
+        return dest_path
+
+    def upload_file(self, endpoint, content: bytes, content_type="application/octet-stream"):
+        """Загружает файл в Graph endpoint."""
+        url = self._url(endpoint)
+        headers = self._headers()
+        headers["Content-Type"] = content_type
+        resp = requests.put(url, headers=headers, data=content)
+        self._check(resp)
+        return resp.json()
+
+    def to_dataframe(self, endpoint, select=None, **kw):
+        """Загружает и конвертирует Graph коллекцию в pandas.DataFrame."""
+        query = endpoint
+        if select:
+            query += f"?$select={select}"
+        rows = list(self._paginate(query, **kw))
+        import pandas as pd
+        return pd.DataFrame(rows)
+
+    def _safe_get(self, data, *keys, default=None):
+        """Безопасно достаёт вложенные значения из JSON-ответа."""
+        for k in keys:
+            if isinstance(data, dict):
+                data = data.get(k)
+            else:
+                return default
+        return data if data is not None else default
 
     @abstractmethod
     def resource(self):

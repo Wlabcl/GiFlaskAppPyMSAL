@@ -195,7 +195,7 @@ class BlockTabel:
 
 
 @dataclass
-class PdfInvoiceItem:
+class ForBuildInvoiceItem:
     """Одна строка из таблицы товаров"""
     lp: str
     index: str
@@ -207,7 +207,7 @@ class PdfInvoiceItem:
     gross_value: str
 
 @dataclass
-class PdfInvoice:
+class ForBuildInvoice:
     invoice_number: str
     seller: str
     buyer: str
@@ -234,7 +234,7 @@ class PdfInvoice:
         return records
 
 
-class PdfInvoiceParser:
+class ForBuildInvoiceParser:
     def __init__(self, source_df: pd.DataFrame, pdf_column="contentBytes"):
         self.df = source_df
         self.pdf_column = pdf_column
@@ -276,7 +276,7 @@ class PdfInvoiceParser:
         for row in tables:
             if len(row) >= 9 and re.match(r"^\d+$", str(row[0])):
                 try:
-                    items.append(PdfInvoiceItem(
+                    items.append(ForBuildInvoiceItem(
                         lp=row[0],
                         index=row[1],
                         name=row[2],
@@ -289,7 +289,7 @@ class PdfInvoiceParser:
                 except Exception:
                     continue
 
-        return PdfInvoice(
+        return ForBuildInvoice(
             invoice_number=invoice_number,
             seller=seller,
             buyer=buyer,

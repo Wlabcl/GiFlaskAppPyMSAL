@@ -1,8 +1,11 @@
 from flask import jsonify
 import logging
 
+from app.my_clients.base_client import log_methods
+
 logger = logging.getLogger("BaseRoute")
 
+@log_methods
 class BaseRoute:
     """Базовый класс для всех роутов. Содержит логику общих ответов и проверок."""
 
