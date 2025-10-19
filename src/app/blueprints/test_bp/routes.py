@@ -1,6 +1,6 @@
 from . import test_bp
 from .views import TestView
-from .test_service import TestFolderName, BlockTabel, PdfInvoiceParser
+from .test_service import TestFolderName, BlockTabel, ForBuildInvoiceParser
 
 from app.my_routes.base_route import BaseRoute
 from app.my_clients.base_client import log_methods
@@ -64,17 +64,15 @@ class TestRoute(BaseRoute):
 
                 site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
                 site_resp_id = site_resp["id"]
-                print(site_resp_id)
-                print(type(site_resp_id))
 
                 check_query = (
                     f"/sites/{site_resp_id}/lists/{target_list_id}/items?"
+                    F"$expand=fields"
                     f"$filter=fields/Nazwisko eq '{nazwisko_q}' and fields/Imi_x0119_ eq '{imie_q}'"
                 )
 
                 existing = client.get(
                     check_query,
-                    headers={"Prefer": "HonorNonIndexedQueriesWarningMayFailRandomly"}
                 ).json().get("value", [])
                 print(json.dumps(client.get(check_query).json(), indent=2, ensure_ascii=False))
 
@@ -83,10 +81,10 @@ class TestRoute(BaseRoute):
                     continue
 
                 try:
-                    resp = client.post(
-                        f"/sites/{site_path}/lists/{target_list_id}/items",
-                        json={"fields": fields}
-                    )
+                    # resp = client.post(
+                    #     f"/sites/{site_path}/lists/{target_list_id}/items",
+                    #     json={"fields": fields}
+                    # )
                     processed.append({"Nazwisko": nazwisko, "Imię": imie})
                 except Exception as item_err:
                     errors.append({"Nazwisko": nazwisko, "error": str(item_err)})
@@ -142,9 +140,11 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-    def get_messages_report(self):
+    def get_ForBuild_messages_report(self):
         try:
             user_prefix = 'faktury'#'v.pivavarchyk'
+            ex_prefixes = "transfer"
+            f_sender = "efaktury@forbuild.eu"
 
             client, err = self.get_client("test")
             if err: return err
@@ -153,21 +153,23 @@ class TestRoute(BaseRoute):
                 user_id=f"{user_prefix}@sblgroup.pl",
                 year=2025,
                 month=10,
-                excluded_prefixes="transfer",
-                sender="efaktury@forbuild.eu",
+                excluded_prefixes=ex_prefixes,
+                sender=f_sender,
             )
-            parser = PdfInvoiceParser(df, pdf_column="contentBytes")
+            parser = ForBuildInvoiceParser(df, pdf_column="contentBytes")
             parser_df = parser.run()
-            parser_df.drop(columns=["contentBytes"], inplace=True, errors="ignore")
-            # parser_df.to_excel("output.xlsx", index=False, engine="openpyxl")
+            parser_df.drop(columns=[
+                "contentBytes", "message_id"
+            ], inplace=True, errors="ignore")
+            parser_df.to_excel("output.xlsx", index=False, engine="openpyxl")
 
-            # uploaded = client.upload_all_attachments(
-            #     site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
-            #     drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
-            #     messages_df=df,
-            #     folder_path="ForBuild"
-            # )
-            return self.success(parser_df.to_dict(orient="records"))
+            uploaded = client.upload_all_attachments(
+                site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
+                drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
+                messages_df=df,
+                folder_path="TestForBuild"
+            )
+            return self.success(uploaded)#parser_df.to_dict(orient="records"))
         except Exception as e:
             return self.error(e)
 
@@ -175,11 +177,17 @@ class TestRoute(BaseRoute):
         try:
             site_id = "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae8"
             list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
+            list_id_Firmy = "da13ff70-63a2-459a-861a-e909a6b1e936"
+
             client, err = self.get_client("site")
             if err: return err
 
-            # data = client.get_lists(site_id)
-            data = client.get_list_columns(site_id, list_id)
+            site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
+            site_resp_id = site_resp["id"]
+
+            # data = client.get_lists(site_resp_id)
+            data = client.get_site_list_items(site_resp_id, list_id_Firmy)
+            # data = {}
 
             return self.success(data)
         except Exception as e:
@@ -193,7 +201,7 @@ def index():
 
 @test_bp.route("/forbuild/<client_name>", methods=["GET"])
 def messages_report_route(client_name):
-    return TestRoute(client_name).get_messages_report()
+    return TestRoute(client_name).get_ForBuild_messages_report()
 
 @test_bp.route("/<client_name>", methods=["GET"])
 def employees_records_route(client_name):
