@@ -1,100 +1,92 @@
+from flask import Blueprint
 from . import test_bp
 from .views import TestView
 from .test_service import TestFolderName, BlockTabel, ForBuildInvoiceParser
-
 from app.my_routes.base_route import BaseRoute
-from app.my_clients.base_client import log_methods
+from app.logs.logger import log_methods, logger
 
 import pandas as pd
-from urllib.parse import quote
 import json
-
+from urllib.parse import quote
 test_view = TestView()
 
 @log_methods
 class TestRoute(BaseRoute):
 
-    def get_employees_records(self):
+    def test(self):
         try:
-            # ---- Конфигурация ----
-            sbl_site_id = "sblgroupspzoo.sharepoint.com,b5464c56-0025-4782-9f2b-6604cd428b3c,5e59d4e4-526a-4f0a-8ec4-da078284370c"
-            drive_id = "b!VkxGtSUAgkefK2YEzUKLPOTUWV5qUgpPjsTaB4KENwwu14eYwGSjR5leNma0GawI"
-            target_site_id = "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae"
             target_list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
-            site_path = "sblgroupspzoo.sharepoint.com:/sites/aaa-inwest"
 
-            # ---- Получение клиента ----
             client, err = self.get_client("site")
             if err:
                 return err
 
-            # ---- Загрузка данных с диска ----
-            data = client.get_drive_items(sbl_site_id, drive_id)
-            folders = TestFolderName(data)
-            employees_df = folders.to_employees_records()
+            df_data = client.get_worker_drives("SBL", "Documents", "SBL - tmp/Pracownicy")
+            folders = TestFolderName(df_data)
+            employees_df = folders.get_result_data()
 
-            if employees_df.empty:
-                return self.error("Нет найденных сотрудников")
+            # if employees_df.empty:
+            #     return self.error("Нет найденных сотрудников")
 
-            # ---- Очистка и подготовка ----
-            employees_df = employees_df.replace({pd.NA: None})
-            processed, skipped, errors = [], [], []
+            # # ---- Очистка и подготовка ----
+            # employees_df = employees_df.replace({pd.NA: None})
+            # processed, skipped, errors = [], [], []
 
-            # ---- Проход по сотрудникам ----
-            for _, row in employees_df.iterrows():
-                nazwisko = row.get("Nazwisko")
-                imie = row.get("Imię")
+            # # ---- Проход по сотрудникам ----
+            # for _, row in employees_df.iterrows():
+            #     nazwisko = row.get("Nazwisko")
+            #     imie = row.get("Imię")
 
-                if not nazwisko or not imie:
-                    continue
+            #     if not nazwisko or not imie:
+            #         continue
 
-                dokument_url = f"https://sblgroupspzoo.sharepoint.com/sites/SBL/Shared Documents/{row.get('path')}"
-                fields = {
-                    "Nazwisko": nazwisko,
-                    "Imi_x0119_": imie,
-                    "FirmaLookupId": row.get("FirmaLookupId", 1),
-                    "StanowiskoLookupId": row.get("StanowiskoLookupId", 1),
-                    "ObywatelstwoLookupId": row.get("ObywatelstwoLookupId", 1),
-                    "Dokument": dokument_url
-                }
+            #     dokument_url = f"https://sblgroupspzoo.sharepoint.com/sites/SBL/Shared Documents/{row.get('path')}"
+            #     fields = {
+            #         "Nazwisko": nazwisko,
+            #         "Imi_x0119_": imie,
+            #         "FirmaLookupId": row.get("FirmaLookupId", 1),
+            #         "StanowiskoLookupId": row.get("StanowiskoLookupId", 1),
+            #         "ObywatelstwoLookupId": row.get("ObywatelstwoLookupId", 1),
+            #         "Dokument": dokument_url
+            #     }
 
-                # --- Проверка на дубликаты ---
-                nazwisko_q = quote(fields["Nazwisko"].replace("'", "''"))
-                imie_q = quote(fields["Imi_x0119_"].replace("'", "''"))
+            #     # --- Проверка на дубликаты ---
+            #     nazwisko_q = quote(fields["Nazwisko"].replace("'", "''"))
+            #     imie_q = quote(fields["Imi_x0119_"].replace("'", "''"))
 
-                site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
-                site_resp_id = site_resp["id"]
+            #     site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
+            #     site_resp_id = site_resp["id"]
 
-                check_query = (
-                    f"/sites/{site_resp_id}/lists/{target_list_id}/items?"
-                    F"$expand=fields"
-                    f"$filter=fields/Nazwisko eq '{nazwisko_q}' and fields/Imi_x0119_ eq '{imie_q}'"
-                )
+            #     check_query = (
+            #         f"/sites/{site_resp_id}/lists/{target_list_id}/items?"
+            #         F"$expand=fields"
+            #         f"$filter=fields/Nazwisko eq '{nazwisko_q}' and fields/Imi_x0119_ eq '{imie_q}'"
+            #     )
 
-                existing = client.get(
-                    check_query,
-                ).json().get("value", [])
-                print(json.dumps(client.get(check_query).json(), indent=2, ensure_ascii=False))
+            #     existing = client.get(
+            #         check_query,
+            #     ).json().get("value", [])
+            #     print(json.dumps(client.get(check_query).json(), indent=2, ensure_ascii=False))
 
-                if existing:
-                    skipped.append(f"{nazwisko} {imie}")
-                    continue
+            #     if existing:
+            #         skipped.append(f"{nazwisko} {imie}")
+            #         continue
 
-                try:
-                    # resp = client.post(
-                    #     f"/sites/{site_path}/lists/{target_list_id}/items",
-                    #     json={"fields": fields}
-                    # )
-                    processed.append({"Nazwisko": nazwisko, "Imię": imie})
-                except Exception as item_err:
-                    errors.append({"Nazwisko": nazwisko, "error": str(item_err)})
+            #     try:
+            #         # resp = client.post(
+            #         #     f"/sites/{site_path}/lists/{target_list_id}/items",
+            #         #     json={"fields": fields}
+            #         # )
+            #         processed.append({"Nazwisko": nazwisko, "Imię": imie})
+            #     except Exception as item_err:
+            #         errors.append({"Nazwisko": nazwisko, "error": str(item_err)})
 
-            summary = {
-                "processed": processed,
-                "skipped": skipped,
-                "errors": errors
-            }
-            return self.success(summary)
+            # summary = {
+            #     "processed": processed,
+            #     "skipped": skipped,
+            #     "errors": errors
+            # }
+            return self.success(employees_df.to_dict(orient="records"))
 
         except Exception as e:
             return self.error(e)
@@ -173,21 +165,12 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-    def test(self):
+    def test_1(self):
         try:
-            site_id = "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae8"
-            list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
-            list_id_Firmy = "da13ff70-63a2-459a-861a-e909a6b1e936"
-
             client, err = self.get_client("site")
             if err: return err
 
-            site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
-            site_resp_id = site_resp["id"]
-
-            # data = client.get_lists(site_resp_id)
-            data = client.get_site_list_items(site_resp_id, list_id_Firmy)
-            # data = {}
+            data = {}
 
             return self.success(data)
         except Exception as e:
@@ -199,13 +182,15 @@ class TestRoute(BaseRoute):
 def index():
     return test_view.index()
 
+@test_bp.route("/<client_name>", methods=["GET"])
+def test_route(client_name):
+    return TestRoute(client_name).test()
+
+
+
 @test_bp.route("/forbuild/<client_name>", methods=["GET"])
 def messages_report_route(client_name):
     return TestRoute(client_name).get_ForBuild_messages_report()
-
-@test_bp.route("/<client_name>", methods=["GET"])
-def employees_records_route(client_name):
-    return TestRoute(client_name).get_employees_records()
 
 @test_bp.route("/blockedxlsxlists/<client_name>", methods=["GET"])
 def blocked_ew_xlsx_lists_route(client_name):

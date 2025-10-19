@@ -1,33 +1,8 @@
-import logging
-from datetime import datetime
-from functools import wraps
+from app.logs.logger import logger, log_methods
 from abc import ABC, abstractmethod
 import requests
 
-logger = logging.getLogger("GraphLogger")
-logger.setLevel(logging.INFO)
-handler = logging.FileHandler("src/app/logs/graph.log", encoding="utf-8")
-handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
-logger.addHandler(handler)
 
-
-def log_methods(cls):
-    for name, method in cls.__dict__.items():
-        if callable(method) and not name.startswith("_"):
-            @wraps(method)
-            def wrapper(self, *args, __name=name, __method=method, **kwargs):
-                start = datetime.now()
-                logger.info(f"{cls.__name__}.{__name__}.{__name} вызван")
-                try:
-                    result = __method(self, *args, **kwargs)
-                    logger.info(f"{cls.__name__}.{__name__}.{__name} завершён за {datetime.now() - start}")
-                    
-                    return result
-                except Exception as e:
-                    logger.exception(f"{cls.__name__}.{__name__}.{__name} ошибка: {e}")
-                    raise
-            setattr(cls, name, wrapper)
-    return cls
 
 
 @log_methods

@@ -1,10 +1,10 @@
-from .base_client import GraphBaseClient, log_methods
+from .base_client import GraphBaseClient
 from datetime import datetime
 from dataclasses import dataclass, field
 from typing import List, Optional
 import pandas as pd
 import base64
-import requests
+from app.logs.logger import log_methods, logger
 
 
 @dataclass
