@@ -196,6 +196,7 @@ class SiteClient(GraphBaseClient):
         drive_resp = self.find_drive_by_name(site_resp_id, f"{drive_name}")
         drive_resp_id = drive_resp["id"]
 
+        logger.info(f"{site_resp_id, drive_resp_id}")
         df_data = self.get_drive_items(site_resp_id, drive_resp_id, folder_name)
         return df_data
         
@@ -210,7 +211,7 @@ class SiteClient(GraphBaseClient):
 
 
     # ---------- Элементы диска ----------
-    def get_drive_items(self, site_id: str, drive_id: str, folder_path=""):
+    def get_drive_items(self, site_id: str, drive_id: str, folder_path="") -> pd.DataFrame:
         """Рекурсивно возвращает все элементы библиотеки документов в виде DataFrame."""
         items = []
         endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
@@ -228,9 +229,11 @@ class SiteClient(GraphBaseClient):
             items.append(record)
 
             if "folder" in item:
-                items.extend(self.get_drive_items(site_id, drive_id, path).to_dict("records"))
+                sub_items = self.get_drive_items(site_id, drive_id, path)  # <-- вернёт DataFrame
+                items.extend(sub_items.to_dict("records"))  # <-- добавляем как список словарей
 
         return pd.DataFrame(items)
+
 
 
     # ---------- Базовые методы работы со списками ----------
