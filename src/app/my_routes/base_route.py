@@ -1,9 +1,7 @@
 from flask import jsonify
-import logging
 
-from app.my_clients.base_client import log_methods
+from app.logs.logger import log_methods, logger
 
-logger = logging.getLogger("BaseRoute")
 
 @log_methods
 class BaseRoute:

@@ -1,41 +1,237 @@
-from flask import request
 import pandas as pd
-from .base_client import GraphBaseClient, log_methods
+from .base_client import GraphBaseClient
 import time
+from app.logs.logger import log_methods, logger
 
 
 @log_methods
 class SiteClient(GraphBaseClient):
+    # def resource(self):
+    #     return "sites"
+
+    # # ---------- Временый метод для элементов диска ----------
+    # def get_drive_items(self, site_id: str, drive_id: str, folder_path=""):
+    #     items = []
+    #     endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
+    #     endpoint += f":/{folder_path}:/children" if folder_path else "/children"
+
+    #     while endpoint:
+    #         data = self.get(endpoint).json()
+    #         for item in data.get("value", []):
+    #             path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
+    #             record = {
+    #                 "id": item.get("id"),
+    #                 "name": item.get("name"),
+    #                 "path": path,
+    #                 "type": "folder" if "folder" in item else "file",
+    #                 "childCount": item.get("folder", {}).get("childCount") if "folder" in item else None
+    #             }
+    #             items.append(record)
+
+    #             if "folder" in item:
+    #                 items.extend(self.get_drive_items(site_id, drive_id, path))
+
+    #         endpoint = data.get("@odata.nextLink")
+    #         if endpoint and endpoint.startswith(self.base_url):
+    #             endpoint = endpoint.replace(self.base_url, "")
+
+    #     return items
+
+    # # ---------- Базовые методы работы со списками ----------
+    # def create_list(self, site_id: str, name: str, description: str = "", template: str = "genericList"):
+    #     payload = {
+    #         "displayName": name,
+    #         "description": description,
+    #         "list": {"template": template},
+    #     }
+    #     resp = self.post(f"/sites/{site_id}/lists", json=payload)
+    #     return resp.json()
+
+    # def update_list(self, site_id: str, list_id: str, updates: dict):
+    #     resp = self.patch(f"/sites/{site_id}/lists/{list_id}", json=updates)
+    #     return resp.json()
+
+    # def delete_list(self, site_id: str, list_id: str):
+    #     return self.delete(f"/sites/{site_id}/lists/{list_id}")
+
+    # def get_lists(self, site_id: str):
+    #     return self.get(f"/sites/{site_id}/lists").json().get("value", [])
+
+    # def get_list_columns(self, site_id: str, list_id: str):
+    #     return self.get(f"/{self.resource()}/{site_id}/lists/{list_id}/columns").json().get("value", [])
+
+    # def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
+    #     for item in items:
+    #         r = self.post(f"/sites/{site_id}/lists/{list_id}/items", json={"fields": item})
+    #         self._check(r)
+    #         time.sleep(0.5)
+    #     return {"status": "success", "added": len(items)}
+
+    # # ---------- Методы для типов контента ----------
+    # def get_content_types(self, site_id: str):
+    #     return self.get(f"/sites/{site_id}/contentTypes").json().get("value", [])
+
+    # def create_content_type(self, site_id: str, name: str, description: str, group: str = "Custom Content Types"):
+    #     payload = {
+    #         "name": name,
+    #         "description": description,
+    #         "group": group
+    #     }
+    #     resp = self.post(f"/sites/{site_id}/contentTypes", json=payload)
+    #     return resp.json()
+
+    # def get_content_type_columns(self, site_id: str, content_type_id: str):
+    #     return self.get(f"/sites/{site_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
+
+    # def add_content_type_column(self, site_id: str, content_type_id: str, name: str, column_type: str = "text", **kwargs):
+    #     payload = {"name": name, column_type: {**kwargs}}
+    #     resp = self.post(f"/sites/{site_id}/contentTypes/{content_type_id}/columns", json=payload)
+    #     return resp.json()
+
+    # # ---------- Создание справочных списков ----------
+    # def create_reference_lists(self, site_id: str):
+    #     """
+    #     Создаёт списки:
+    #     - Firmy
+    #     - Stanowiska
+    #     - Obywatelstwa
+    #     и заполняет начальными данными.
+    #     """
+    #     # --- Firmy ---
+    #     firmy = self.create_list(site_id, "Firmy", "Lista firm współpracujących")
+    #     firmy_id = firmy["id"]
+    #     self.add_list_items(site_id, firmy_id, [
+    #         {"Title": "SBL Group"},
+    #         {"Title": "Forbuild S.A."},
+    #         {"Title": "ADAMIETZ Sp. z o.o."},
+    #         {"Title": "Mostostal Warszawa S.A."},
+    #     ])
+
+    #     # --- Stanowiska ---
+    #     stanowiska = self.create_list(site_id, "Stanowiska", "Stanowiska pracowników")
+    #     stanowiska_id = stanowiska["id"]
+    #     self.add_list_items(site_id, stanowiska_id, [
+    #         {"Title": "Inżynier"},
+    #         {"Title": "Brygadzista"},
+    #         {"Title": "Operator"},
+    #         {"Title": "Kierownik Budowy"},
+    #     ])
+
+    #     # --- Obywatelstwa ---
+    #     obywatelstwa = self.create_list(site_id, "Obywatelstwa", "Państwa pochodzenia pracowników")
+    #     obywatelstwa_id = obywatelstwa["id"]
+    #     self.add_list_items(site_id, obywatelstwa_id, [
+    #         {"Title": "Polska"},
+    #         {"Title": "Ukraina"},
+    #         {"Title": "Białoruś"},
+    #         {"Title": "Gruzja"},
+    #     ])
+
+    #     print("✅ Wszystkie listy referencyjne zostały utworzone.")
+
+    #     return {
+    #         "Firmy": firmy_id,
+    #         "Stanowiska": stanowiska_id,
+    #         "Obywatelstwa": obywatelstwa_id,
+    #     }
+
+    # # ---------- Создание списка Pracownicy ----------
+    # def create_employees_list(self, site_id: str, lookup_refs: dict):
+    #     """
+    #     Создаёт список 'Pracownicy' с полями:
+    #     - Nazwisko (text)
+    #     - Imię (text)
+    #     - Firma (lookup -> Firmy)
+    #     - Stanowisko (lookup -> Stanowiska)
+    #     - Obywatelstwo (lookup -> Obywatelstwa)
+    #     - Dokument (hyperlink)
+    #     """
+
+    #     employees = self.create_list(site_id, "Pracownicy", "Lista pracowników")
+    #     list_id = employees["id"]
+
+    #     # Простые текстовые поля
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Nazwisko",
+    #         "text": {}
+    #     })
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Imię",
+    #         "text": {}
+    #     })
+
+    #     # Lookup поля
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Firma",
+    #         "lookup": {"listId": lookup_refs["Firmy"], "columnName": "Title"}
+    #     })
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Stanowisko",
+    #         "lookup": {"listId": lookup_refs["Stanowiska"], "columnName": "Title"}
+    #     })
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Obywatelstwo",
+    #         "lookup": {"listId": lookup_refs["Obywatelstwa"], "columnName": "Title"}
+    #     })
+
+    #     # ✅ Исправленный вариант для поля "Dokument"
+    #     # Graph API требует указать type: "text" и annotation для отображения гиперссылки
+    #     self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+    #         "name": "Dokument",
+    #         "text": {"allowMultipleLines": False, "appendChangesToExistingText": False},
+    #         "displayName": "Dokument"
+    #     })
+
+    #     print("✅ Lista 'Pracownicy' została utworzona.")
+    #     return list_id
+
+
     def resource(self):
         return "sites"
+    
+    def get_worker_drives(self, url_name: str, drive_name: str, folder_name: str) -> pd.DataFrame:
+        site_resp = self.get(f"/sites/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
+        site_resp_id = site_resp["id"]
 
-    # ---------- Временый метод для элементов диска ----------
+        drive_resp = self.find_drive_by_name(site_resp_id, f"{drive_name}")
+        drive_resp_id = drive_resp["id"]
+
+        df_data = self.get_drive_items(site_resp_id, drive_resp_id, folder_name)
+        return df_data
+        
+
+    def find_drive_by_name(self, site_id: str, name: str):
+        """Возвращает метаданные библиотеки документов (drive) по имени."""
+        name = name.strip().lower()
+        for drive in self._paginate(f"/{self.resource()}/{site_id}/drives"):
+            if drive.get("name", "").lower() == name:
+                return drive
+        return None
+
+
+    # ---------- Элементы диска ----------
     def get_drive_items(self, site_id: str, drive_id: str, folder_path=""):
+        """Рекурсивно возвращает все элементы библиотеки документов в виде DataFrame."""
         items = []
         endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
         endpoint += f":/{folder_path}:/children" if folder_path else "/children"
 
-        while endpoint:
-            data = self.get(endpoint).json()
-            for item in data.get("value", []):
-                path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
-                record = {
-                    "id": item.get("id"),
-                    "name": item.get("name"),
-                    "path": path,
-                    "type": "folder" if "folder" in item else "file",
-                    "childCount": item.get("folder", {}).get("childCount") if "folder" in item else None
-                }
-                items.append(record)
+        for item in self._paginate(endpoint):
+            path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
+            record = {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "path": path,
+                "type": "folder" if "folder" in item else "file",
+                "childCount": self._safe_get(item, "folder", "childCount"),
+            }
+            items.append(record)
 
-                if "folder" in item:
-                    items.extend(self.get_drive_items(site_id, drive_id, path))
+            if "folder" in item:
+                items.extend(self.get_drive_items(site_id, drive_id, path).to_dict("records"))
 
-            endpoint = data.get("@odata.nextLink")
-            if endpoint and endpoint.startswith(self.base_url):
-                endpoint = endpoint.replace(self.base_url, "")
+        return pd.DataFrame(items)
 
-        return items
 
     # ---------- Базовые методы работы со списками ----------
     def create_list(self, site_id: str, name: str, description: str = "", template: str = "genericList"):
@@ -44,139 +240,83 @@ class SiteClient(GraphBaseClient):
             "description": description,
             "list": {"template": template},
         }
-        resp = self.post(f"/sites/{site_id}/lists", json=payload)
-        return resp.json()
+        return self.post(f"/{self.resource()}/{site_id}/lists", json=payload).json()
 
     def update_list(self, site_id: str, list_id: str, updates: dict):
-        resp = self.patch(f"/sites/{site_id}/lists/{list_id}", json=updates)
-        return resp.json()
+        return self.patch(f"/{self.resource()}/{site_id}/lists/{list_id}", json=updates).json()
 
     def delete_list(self, site_id: str, list_id: str):
-        return self.delete(f"/sites/{site_id}/lists/{list_id}")
+        return self.delete(f"/{self.resource()}/{site_id}/lists/{list_id}")
 
     def get_lists(self, site_id: str):
-        return self.get(f"/sites/{site_id}/lists").json().get("value", [])
+        """Возвращает все списки на сайте."""
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
 
     def get_list_columns(self, site_id: str, list_id: str):
-        return self.get(f"/{self.resource()}/{site_id}/lists/{list_id}/columns").json().get("value", [])
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
 
     def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
         for item in items:
-            r = self.post(f"/sites/{site_id}/lists/{list_id}/items", json={"fields": item})
-            self._check(r)
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/items", json={"fields": item})
             time.sleep(0.5)
         return {"status": "success", "added": len(items)}
 
-    # ---------- Методы для типов контента ----------
+    # ---------- Контент-тайпы ----------
     def get_content_types(self, site_id: str):
-        return self.get(f"/sites/{site_id}/contentTypes").json().get("value", [])
+        return list(self._paginate(f"/{self.resource()}/{site_id}/contentTypes"))
 
     def create_content_type(self, site_id: str, name: str, description: str, group: str = "Custom Content Types"):
-        payload = {
-            "name": name,
-            "description": description,
-            "group": group
-        }
-        resp = self.post(f"/sites/{site_id}/contentTypes", json=payload)
-        return resp.json()
+        payload = {"name": name, "description": description, "group": group}
+        return self.post(f"/{self.resource()}/{site_id}/contentTypes", json=payload).json()
 
     def get_content_type_columns(self, site_id: str, content_type_id: str):
-        return self.get(f"/sites/{site_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
+        return list(self._paginate(f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns"))
 
     def add_content_type_column(self, site_id: str, content_type_id: str, name: str, column_type: str = "text", **kwargs):
         payload = {"name": name, column_type: {**kwargs}}
-        resp = self.post(f"/sites/{site_id}/contentTypes/{content_type_id}/columns", json=payload)
-        return resp.json()
+        return self.post(f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns", json=payload).json()
 
     # ---------- Создание справочных списков ----------
     def create_reference_lists(self, site_id: str):
-        """
-        Создаёт списки:
-        - Firmy
-        - Stanowiska
-        - Obywatelstwa
-        и заполняет начальными данными.
-        """
-        # --- Firmy ---
-        firmy = self.create_list(site_id, "Firmy", "Lista firm współpracujących")
-        firmy_id = firmy["id"]
-        self.add_list_items(site_id, firmy_id, [
-            {"Title": "SBL Group"},
-            {"Title": "Forbuild S.A."},
-            {"Title": "ADAMIETZ Sp. z o.o."},
-            {"Title": "Mostostal Warszawa S.A."},
-        ])
+        """Создаёт справочные списки и заполняет начальными данными."""
+        lists_data = {
+            "Firmy": ["SBL Group", "Forbuild S.A.", "ADAMIETZ Sp. z o.o.", "Mostostal Warszawa S.A."],
+            "Stanowiska": ["Inżynier", "Brygadzista", "Operator", "Kierownik Budowy"],
+            "Obywatelstwa": ["Polska", "Ukraina", "Białoruś", "Gruzja"],
+        }
 
-        # --- Stanowiska ---
-        stanowiska = self.create_list(site_id, "Stanowiska", "Stanowiska pracowników")
-        stanowiska_id = stanowiska["id"]
-        self.add_list_items(site_id, stanowiska_id, [
-            {"Title": "Inżynier"},
-            {"Title": "Brygadzista"},
-            {"Title": "Operator"},
-            {"Title": "Kierownik Budowy"},
-        ])
-
-        # --- Obywatelstwa ---
-        obywatelstwa = self.create_list(site_id, "Obywatelstwa", "Państwa pochodzenia pracowników")
-        obywatelstwa_id = obywatelstwa["id"]
-        self.add_list_items(site_id, obywatelstwa_id, [
-            {"Title": "Polska"},
-            {"Title": "Ukraina"},
-            {"Title": "Białoruś"},
-            {"Title": "Gruzja"},
-        ])
+        created = {}
+        for name, values in lists_data.items():
+            lst = self.create_list(site_id, name, f"Lista {name.lower()}")
+            self.add_list_items(site_id, lst["id"], [{"Title": v} for v in values])
+            created[name] = lst["id"]
 
         print("✅ Wszystkie listy referencyjne zostały utworzone.")
-
-        return {
-            "Firmy": firmy_id,
-            "Stanowiska": stanowiska_id,
-            "Obywatelstwa": obywatelstwa_id,
-        }
+        return created
 
     # ---------- Создание списка Pracownicy ----------
     def create_employees_list(self, site_id: str, lookup_refs: dict):
-        """
-        Создаёт список 'Pracownicy' с полями:
-        - Nazwisko (text)
-        - Imię (text)
-        - Firma (lookup -> Firmy)
-        - Stanowisko (lookup -> Stanowiska)
-        - Obywatelstwo (lookup -> Obywatelstwa)
-        - Dokument (hyperlink)
-        """
-
+        """Создаёт список 'Pracownicy' с полями текст, lookup и hyperlink."""
         employees = self.create_list(site_id, "Pracownicy", "Lista pracowników")
         list_id = employees["id"]
 
-        # Простые текстовые поля
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
-            "name": "Nazwisko",
-            "text": {}
-        })
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
-            "name": "Imię",
-            "text": {}
-        })
+        # Простые поля
+        for name in ["Nazwisko", "Imię"]:
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={"name": name, "text": {}})
 
         # Lookup поля
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
-            "name": "Firma",
-            "lookup": {"listId": lookup_refs["Firmy"], "columnName": "Title"}
-        })
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
-            "name": "Stanowisko",
-            "lookup": {"listId": lookup_refs["Stanowiska"], "columnName": "Title"}
-        })
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
-            "name": "Obywatelstwo",
-            "lookup": {"listId": lookup_refs["Obywatelstwa"], "columnName": "Title"}
-        })
+        for field, ref in {
+            "Firma": lookup_refs["Firmy"],
+            "Stanowisko": lookup_refs["Stanowiska"],
+            "Obywatelstwo": lookup_refs["Obywatelstwa"],
+        }.items():
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+                "name": field,
+                "lookup": {"listId": ref, "columnName": "Title"},
+            })
 
-        # ✅ Исправленный вариант для поля "Dokument"
-        # Graph API требует указать type: "text" и annotation для отображения гиперссылки
-        self.post(f"/sites/{site_id}/lists/{list_id}/columns", json={
+        # Поле "Dokument" как текст (с гиперссылкой)
+        self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
             "name": "Dokument",
             "text": {"allowMultipleLines": False, "appendChangesToExistingText": False},
             "displayName": "Dokument"
@@ -184,8 +324,6 @@ class SiteClient(GraphBaseClient):
 
         print("✅ Lista 'Pracownicy' została utworzona.")
         return list_id
-
-
 
 
 
@@ -239,7 +377,7 @@ class SiteClient(GraphBaseClient):
         df["createdDateTime"] = pd.to_datetime(df["createdDateTime"], errors="coerce", utc=True)
         return df
 
-    def get_site_drives(self, site_id: str, as_dataframe: bool = True):
+    def get_site_drives(self, site_id: str, as_dataframe: bool = False):
         """Получить библиотеки документов сайта"""
         data = self.get(f"/{self.resource()}/{site_id}/drives").json().get("value", [])
         if not as_dataframe:

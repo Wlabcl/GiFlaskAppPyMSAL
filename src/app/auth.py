@@ -1,7 +1,5 @@
 from msal import ConfidentialClientApplication
-import logging
 
-logger = logging.getLogger("GraphAuth")
 
 class GraphAuth:
     def __init__(self, client_id, client_secret, tenant_id):

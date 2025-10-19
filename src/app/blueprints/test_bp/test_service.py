@@ -1,10 +1,13 @@
+from datetime import datetime
+from dataclasses import dataclass, asdict
+import io, re, base64, json, pdfplumber
+import pandas as pd
 from openpyxl import load_workbook
 from openpyxl.styles.protection import Protection
 from openpyxl.worksheet.protection import SheetProtection
-from datetime import datetime
-from dataclasses import dataclass, asdict
-import pdfplumber, io, re, base64, json, pandas as pd
-from app.my_clients.base_client import log_methods
+
+from app.logs.logger import log_methods, logger
+
 
 
 test_info = {
@@ -35,23 +38,23 @@ class TestFolderName:
     Обработка структуры папок SharePoint для построения списка сотрудников.
     """
     _items_data: pd.DataFrame
-    test_data: pd.DataFrame
+    result_data: pd.DataFrame
 
     def __init__(self, items_data_json: json):
         self._items_data = items_data_json
         self.bild_df_of_list_items(self._items_data)
 
-    def test(self):
-        return self.test_data.to_dict(orient="records")
+    def get_result_data(self):
+        return self.result_data.to_dict(orient="records")
 
     @classmethod
     def bild_df_of_list_items(cls, data_df: pd.DataFrame):
         all_workers = []
 
-        df = pd.DataFrame(data_df)
+        df = data_df#pd.DataFrame(data_df)
         if df.empty:
             print("⚠️ Нет элементов для обработки")
-            cls.test_data = pd.DataFrame()
+            cls.result_data = pd.DataFrame()
             return
 
         folders_df = df[df["type"] == "folder"].copy()
@@ -73,7 +76,7 @@ class TestFolderName:
             workers["Firma"] = counteragent
             all_workers.append(workers)
 
-        cls.test_data = pd.concat(all_workers, ignore_index=True)
+        cls.result_data = pd.concat(all_workers, ignore_index=True)
 
     def _parse_name(self, folder_name: str):
         """Парсит имя и фамилию из названия папки."""
@@ -97,7 +100,7 @@ class TestFolderName:
     def to_employees_records(self):
         """Преобразует найденные папки в таблицу для загрузки в список Pracownicy."""
         records = []
-        for _, row in self.test_data.iterrows():
+        for _, row in self.result_data.iterrows():
             folder_name = row["name"]
             firma = row["Firma"]
             path = row["path"]
