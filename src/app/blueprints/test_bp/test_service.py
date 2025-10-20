@@ -14,7 +14,9 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        pass
+        data = self.client.find_site_by_name("sbl")
+        print(data)
+        return data.get("id")
 
     def run_build_workers_info_with_drive_data(self):
         """
@@ -89,11 +91,9 @@ class TestClientService:
                 users = [self._folder_to_user(row) for _, row in self.drive_items_df.iterrows()]
                 return [u.to_dict() for u in users if u is not None]
 
-        site_id = self.client.find_site_by_name(url_name="SBL").get("id")
-        drive_id = self.client.find_drive_by_name(site_id, drive_name="Documents").get("id")
         drive_items_df = self.client.explore_drive_items(
-            site_id,
-            drive_id,
+            url_name="SBL",
+            drive_name="Documents",
             folder_path="SBL - tmp/Pracownicy",
             max_depth=1,
             include="folders"

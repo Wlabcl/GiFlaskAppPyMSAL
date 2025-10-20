@@ -248,8 +248,8 @@ class TestClient(GraphBaseClient):
 
     def explore_drive_items(
         self,
-        site_id: str,
-        drive_id: str,
+        url_name: str,
+        drive_name: str,
         folder_path: str = "",
         max_depth: int = None,
         current_depth: int = 0,
@@ -280,6 +280,9 @@ class TestClient(GraphBaseClient):
                 type, childCount, depth.
         """
         self.set_resource("sites")
+        site_id = self.find_site_by_name(url_name=url_name).get("id")
+        drive_id = self.find_drive_by_name(site_id=site_id, drive_name=drive_name).get("id")
+
         items = []
 
         if max_depth is not None and current_depth > max_depth:
@@ -322,8 +325,8 @@ class TestClient(GraphBaseClient):
 
             if is_folder:
                 sub_items_df = self.explore_drive_items(
-                    site_id=site_id,
-                    drive_id=drive_id,
+                    url_name=url_name,
+                    drive_name=drive_name,
                     folder_path=rel_path,
                     max_depth=max_depth,
                     current_depth=current_depth + 1,
