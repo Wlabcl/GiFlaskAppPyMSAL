@@ -41,7 +41,7 @@ class TestFolderName:
     _items_data: pd.DataFrame
     result_data: pd.DataFrame
 
-    def __init__(self, items_data_json: json):
+    def __init__(self, items_data_json: pd.DataFrame):
         self._items_data = items_data_json
         self.bild_df_of_list_items(self._items_data)
 
@@ -52,13 +52,12 @@ class TestFolderName:
     def bild_df_of_list_items(cls, data_df: pd.DataFrame):
         all_workers = []
 
-        df = data_df#pd.DataFrame(data_df)
-        if df.empty:
+        if data_df.empty:
             print("⚠️ Нет элементов для обработки")
             cls.result_data = pd.DataFrame()
             return
 
-        folders_df = df[df["type"] == "folder"].copy()
+        folders_df = data_df[data_df["type"] == "folder"].copy()
         prefix_1 = "SBL - tmp/Pracownicy/"
 
         counteragents = folders_df[
@@ -342,3 +341,74 @@ class TestClientService:
         
         return {}
 
+    def run_find_site(self):
+        site_id = self.client.find_site_by_name(url_name="SBL")["id"]
+        drive_id = self.client.find_drive_by_name(site_id, drive_name="Documents")["id"]
+        data = self.client.get_drive_items(site_id, drive_id, folder_path="SBL - tmp/Pracownicy")
+        folders = TestFolderName(data)
+        employees_df = folders.get_result_data()
+
+        # target_list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
+        # if employees_df.empty:
+        #     return self.error("Нет найденных сотрудников")
+
+        # # ---- Очистка и подготовка ----
+        # employees_df = employees_df.replace({pd.NA: None})
+        # processed, skipped, errors = [], [], []
+
+        # # ---- Проход по сотрудникам ----
+        # for _, row in employees_df.iterrows():
+        #     nazwisko = row.get("Nazwisko")
+        #     imie = row.get("Imię")
+
+        #     if not nazwisko or not imie:
+        #         continue
+
+        #     dokument_url = f"https://sblgroupspzoo.sharepoint.com/sites/SBL/Shared Documents/{row.get('path')}"
+        #     fields = {
+        #         "Nazwisko": nazwisko,
+        #         "Imi_x0119_": imie,
+        #         "FirmaLookupId": row.get("FirmaLookupId", 1),
+        #         "StanowiskoLookupId": row.get("StanowiskoLookupId", 1),
+        #         "ObywatelstwoLookupId": row.get("ObywatelstwoLookupId", 1),
+        #         "Dokument": dokument_url
+        #     }
+
+        #     # --- Проверка на дубликаты ---
+        #     nazwisko_q = quote(fields["Nazwisko"].replace("'", "''"))
+        #     imie_q = quote(fields["Imi_x0119_"].replace("'", "''"))
+
+        #     site_resp = client.get("/sites/sblgroupspzoo.sharepoint.com:/sites/aaa-inwest").json()
+        #     site_resp_id = site_resp["id"]
+
+        #     check_query = (
+        #         f"/sites/{site_resp_id}/lists/{target_list_id}/items?"
+        #         F"$expand=fields"
+        #         f"$filter=fields/Nazwisko eq '{nazwisko_q}' and fields/Imi_x0119_ eq '{imie_q}'"
+        #     )
+
+        #     existing = client.get(
+        #         check_query,
+        #     ).json().get("value", [])
+        #     print(json.dumps(client.get(check_query).json(), indent=2, ensure_ascii=False))
+
+        #     if existing:
+        #         skipped.append(f"{nazwisko} {imie}")
+        #         continue
+
+        #     try:
+        #         # resp = client.post(
+        #         #     f"/sites/{site_path}/lists/{target_list_id}/items",
+        #         #     json={"fields": fields}
+        #         # )
+        #         processed.append({"Nazwisko": nazwisko, "Imię": imie})
+        #     except Exception as item_err:
+        #         errors.append({"Nazwisko": nazwisko, "error": str(item_err)})
+
+        # summary = {
+        #     "processed": processed,
+        #     "skipped": skipped,
+        #     "errors": errors
+        # }
+        
+        return employees_df#.to_dict(orient="records")

@@ -1,3 +1,4 @@
+import json
 import pandas as pd
 import base64
 from dataclasses import dataclass, field
@@ -5,7 +6,7 @@ from typing import List, Optional
 from datetime import datetime
 
 from app.logs.logger import log_methods, logger
-from .base_client import GraphBaseClient, GraphBaseClient2
+from .base_client import GraphBaseClient
 
 
 @dataclass
@@ -88,7 +89,7 @@ def messages_to_dataframe(messages: List[Message]) -> pd.DataFrame:
 
 
 @log_methods
-class TestClient(GraphBaseClient2):
+class TestClient(GraphBaseClient):
     def __init__(self, auth, base_url):
         super().__init__(auth, base_url)
         self._resource = None
@@ -104,6 +105,10 @@ class TestClient(GraphBaseClient2):
         if not self._resource:
             raise ValueError("Resource not set. Use set_resource('users' | 'sites').")
         return self._resource
+
+    # ─────────────────────────────────────────────────────
+    # 🔹 ForBuild
+    # ─────────────────────────────────────────────────────
 
     def get_messages_with_attachments(
         self,
@@ -236,3 +241,60 @@ class TestClient(GraphBaseClient2):
                     "error": str(e)
                 })
         return pd.DataFrame(uploaded)
+
+    # ─────────────────────────────────────────────────────
+    # 🔹 Drivers
+    # ─────────────────────────────────────────────────────
+
+    def get_worker_drives(self):
+        pass
+
+    # ─────────────────────────────────────────────────────
+    # 🔹 Вспомогательные внутренние методы
+    # ─────────────────────────────────────────────────────
+
+    def find_site_by_name(self, url_name: str) -> json:
+        self.set_resource("sites")
+
+        url_name = url_name.strip().lower()
+        resp = self.get(f"/{self.resource()}/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
+
+        return resp
+
+    def find_drive_by_name(self, site_id: str, drive_name: str) -> json:
+        """Возвращает метаданные библиотеки документов (drive) по имени."""
+        self.set_resource("sites")
+
+        drive_name = drive_name.strip().lower()
+        for drive in self._paginate(f"/{self.resource()}/{site_id}/drives"):
+            if drive.get("name", "").lower() == drive_name:
+                return drive
+        return None
+
+    def get_drive_items(self, site_id: str, drive_id: str, folder_path="") -> pd.DataFrame:
+        """Рекурсивно возвращает все элементы библиотеки документов в виде DataFrame."""
+        self.set_resource("sites")
+
+        items = []
+
+        endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
+        endpoint += f":/{folder_path}:/children" if folder_path else "/children"
+
+        for item in self._paginate(endpoint):
+            path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
+            record = {
+                "id": item.get("id"),
+                "name": item.get("name"),
+                "path": path,
+                "type": "folder" if "folder" in item else "file",
+                "childCount": self._safe_get(item, "folder", "childCount"),
+            }
+            items.append(record)
+
+            if "folder" in item:
+                sub_items = self.get_drive_items(site_id, drive_id, path)  # <-- вернёт DataFrame
+                items.extend(sub_items.to_dict("records"))  # <-- добавляем как список словарей
+
+        return pd.DataFrame(items)
+
+

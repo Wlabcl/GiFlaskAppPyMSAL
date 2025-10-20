@@ -8,52 +8,6 @@ from app.logs.logger import log_methods, logger
 class SiteClient(GraphBaseClient):
     def resource(self):
         return "sites"
-    
-    def get_worker_drives(self, url_name: str, drive_name: str, folder_name: str) -> pd.DataFrame:
-        site_resp = self.get(f"/sites/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
-        site_resp_id = site_resp["id"]
-
-        drive_resp = self.find_drive_by_name(site_resp_id, f"{drive_name}")
-        drive_resp_id = drive_resp["id"]
-
-        logger.info(f"{site_resp_id, drive_resp_id}")
-        df_data = self.get_drive_items(site_resp_id, drive_resp_id, folder_name)
-        return df_data
-        
-
-    def find_drive_by_name(self, site_id: str, name: str):
-        """Возвращает метаданные библиотеки документов (drive) по имени."""
-        name = name.strip().lower()
-        for drive in self._paginate(f"/{self.resource()}/{site_id}/drives"):
-            if drive.get("name", "").lower() == name:
-                return drive
-        return None
-
-
-    def get_drive_items(self, site_id: str, drive_id: str, folder_path="") -> pd.DataFrame:
-        """Рекурсивно возвращает все элементы библиотеки документов в виде DataFrame."""
-        items = []
-        endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
-        endpoint += f":/{folder_path}:/children" if folder_path else "/children"
-
-        for item in self._paginate(endpoint):
-            path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
-            record = {
-                "id": item.get("id"),
-                "name": item.get("name"),
-                "path": path,
-                "type": "folder" if "folder" in item else "file",
-                "childCount": self._safe_get(item, "folder", "childCount"),
-            }
-            items.append(record)
-
-            if "folder" in item:
-                sub_items = self.get_drive_items(site_id, drive_id, path)  # <-- вернёт DataFrame
-                items.extend(sub_items.to_dict("records"))  # <-- добавляем как список словарей
-
-        return pd.DataFrame(items)
-
-
 
     # ---------- Базовые методы работы со списками ----------
     def create_list(self, site_id: str, name: str, description: str = "", template: str = "genericList"):
