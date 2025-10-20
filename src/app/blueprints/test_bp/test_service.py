@@ -14,6 +14,9 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
+        pass
+
+    def run_build_workers_info_with_drive_data(self):
         """
         Загружает папки сотрудников из SharePoint и формирует структуру UserInfo.
 
@@ -95,10 +98,12 @@ class TestClientService:
             max_depth=1,
             include="folders"
         )
-        
-        result = TestWorkerDocumentsFolder(drive_items_df).run()
 
-        return {"result": result, "count": len(result), "df": drive_items_df.to_dict(orient="records")}
+        # root_folders_df = drive_items_df[drive_items_df["depth"] == 0].copy()
+        sub_folders_df = drive_items_df[drive_items_df["depth"] == 1].copy() 
+        result = TestWorkerDocumentsFolder(sub_folders_df).run()
+
+        return {"result": result, "count": len(result)}
 
 
 

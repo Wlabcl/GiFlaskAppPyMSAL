@@ -34,11 +34,18 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(str(e))
 
+    def test(self):
+        return self._run_service("run_test_service")
+
     # ─────────────────────────────────────────────────────
     # Маршруты используют единый метод
     # ─────────────────────────────────────────────────────
+
     def get_ForBuild_invoices(self):
         return self._run_service("run_forbuild_invoce_parser")
+
+    def get_workers_info_with_drive_data(self):
+        return self._run_service("run_build_workers_info_with_drive_data")
 
     def get_locked_ew(self):
         return self._run_service("run_locking_ew_tables")
@@ -57,9 +64,6 @@ class TestRoute(BaseRoute):
             return self.success(pracownicy_id)#.to_dict(orient="records"))
         except Exception as e:
             return self.error(e)
-    
-    def test(self):
-        return self._run_service("run_test_service")
 
 @test_bp.route("/<client_name>", methods=["GET"])
 def test_route(client_name):
@@ -76,6 +80,10 @@ def index():
 @test_bp.route("/forbuild/<client_name>", methods=["GET"])
 def forbuild_invoices_route(client_name):
     return TestRoute(client_name).get_ForBuild_invoices()
+# +
+@test_bp.route("/workers/<client_name>", methods=["GET"])
+def workers_info_route(client_name):
+    return TestRoute(client_name).get_workers_info_with_drive_data()
 # +
 @test_bp.route("/lockedew/<client_name>", methods=["GET"])
 def locking_ew_tables_route(client_name):
