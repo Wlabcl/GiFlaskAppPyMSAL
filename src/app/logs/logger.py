@@ -5,10 +5,10 @@ from pathlib import Path
 from functools import wraps
 
 # Путь к файлу логов — относительно проекта
-log_path = Path(__file__).resolve().parent / "graph.log"
+log_path = Path(__file__).resolve().parent / "test_graph.log"
 
 logger = logging.getLogger("GraphLogger")
-logger.setLevel(logging.INFO)
+logger.setLevel(logging.DEBUG)
 
 # Проверяем, чтобы хендлер не добавлялся повторно
 if not logger.hasHandlers():

@@ -4,6 +4,7 @@ import base64
 from dataclasses import dataclass, field
 from typing import List, Optional
 from datetime import datetime
+from urllib.parse import quote
 
 from app.logs.logger import log_methods, logger
 from .base_client import GraphBaseClient
@@ -35,7 +36,6 @@ class MessageAttachment:
             "size": self.size,
             "contentBytes": self.contentBytes
         }
-
 
 @dataclass
 class Message:
@@ -80,12 +80,12 @@ class Message:
                 })
         return rows
 
-
 def messages_to_dataframe(messages: List[Message]) -> pd.DataFrame:
     all_rows = []
     for msg in messages:
         all_rows.extend(msg.to_dict())
     return pd.DataFrame(all_rows)
+
 
 
 @log_methods
@@ -246,8 +246,93 @@ class TestClient(GraphBaseClient):
     # 🔹 Drivers
     # ─────────────────────────────────────────────────────
 
-    def get_worker_drives(self):
-        pass
+    def explore_drive_items(
+        self,
+        site_id: str,
+        drive_id: str,
+        folder_path: str = "",
+        max_depth: int = None,
+        current_depth: int = 0,
+        include: str = "all",
+        site_web_url: str = None,
+    ) -> pd.DataFrame:
+        """
+        Рекурсивно исследует библиотеку документов SharePoint (Drive)
+        и возвращает её содержимое в виде DataFrame, включая полный webUrl каждого элемента.
+
+        Args:
+            site_id (str): Идентификатор сайта SharePoint.
+            drive_id (str): Идентификатор библиотеки документов (drive).
+            folder_path (str, optional): Относительный путь внутри библиотеки.
+            max_depth (int, optional): Максимальная глубина обхода (0 — только текущая папка).
+            current_depth (int, internal): Текущая глубина рекурсии (служебный параметр).
+            include (str, optional): Что включать в результат:
+                - "all" (по умолчанию) — и файлы, и папки;
+                - "folders" — только папки;
+                - "files" — только файлы.
+            site_web_url (str, optional): Полный URL сайта (например, "https://sblgroupspzoo.sharepoint.com/sites/aaa-group").
+                Если не указан, будет получен автоматически по site_id.
+
+        Returns:
+            pandas.DataFrame: Таблица с элементами:
+                id, name, path (относительный путь),
+                fullUrl (полный webUrl),
+                type, childCount, depth.
+        """
+        self.set_resource("sites")
+        items = []
+
+        if max_depth is not None and current_depth > max_depth:
+            return pd.DataFrame(items)
+
+        if site_web_url is None:
+            site_info = self.get(f"/{self.resource()}/{site_id}").json()
+            site_web_url = site_info.get("webUrl")
+
+        endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
+        endpoint += f":/{folder_path}:/children" if folder_path else "/children"
+
+        for item in self._paginate(endpoint):
+            name = item.get("name")
+            rel_path = f"{folder_path}/{name}" if folder_path else name
+            is_folder = "folder" in item
+            is_file = "file" in item or not is_folder
+
+            if include == "folders" and not is_folder:
+                continue
+            if include == "files" and not is_file:
+                continue
+
+            if "webUrl" in item:
+                full_url = item["webUrl"]
+            else:
+                encoded_path = quote(rel_path.strip("/"))
+                full_url = f"{site_web_url}/Shared%20Documents/{encoded_path}"
+
+            record = {
+                "id": item.get("id"),
+                "item_name": name,
+                "drive_path": rel_path,
+                "url_path": full_url,
+                "type": "folder" if is_folder else "file",
+                "childCount": self._safe_get(item, "folder", "childCount"),
+                "depth": current_depth,
+            }
+            items.append(record)
+
+            if is_folder:
+                sub_items_df = self.explore_drive_items(
+                    site_id=site_id,
+                    drive_id=drive_id,
+                    folder_path=rel_path,
+                    max_depth=max_depth,
+                    current_depth=current_depth + 1,
+                    include=include,
+                    site_web_url=site_web_url,
+                )
+                items.extend(sub_items_df.to_dict("records"))
+
+        return pd.DataFrame(items)
 
     # ─────────────────────────────────────────────────────
     # 🔹 Вспомогательные внутренние методы
@@ -270,31 +355,5 @@ class TestClient(GraphBaseClient):
             if drive.get("name", "").lower() == drive_name:
                 return drive
         return None
-
-    def get_drive_items(self, site_id: str, drive_id: str, folder_path="") -> pd.DataFrame:
-        """Рекурсивно возвращает все элементы библиотеки документов в виде DataFrame."""
-        self.set_resource("sites")
-
-        items = []
-
-        endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
-        endpoint += f":/{folder_path}:/children" if folder_path else "/children"
-
-        for item in self._paginate(endpoint):
-            path = f"{folder_path}/{item['name']}" if folder_path else item["name"]
-            record = {
-                "id": item.get("id"),
-                "name": item.get("name"),
-                "path": path,
-                "type": "folder" if "folder" in item else "file",
-                "childCount": self._safe_get(item, "folder", "childCount"),
-            }
-            items.append(record)
-
-            if "folder" in item:
-                sub_items = self.get_drive_items(site_id, drive_id, path)  # <-- вернёт DataFrame
-                items.extend(sub_items.to_dict("records"))  # <-- добавляем как список словарей
-
-        return pd.DataFrame(items)
 
 

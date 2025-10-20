@@ -37,14 +37,12 @@ class BaseRoute:
 
         client_group = clients.get(self.client_name)
         if not client_group:
-            logger.warning(f"Unknown client: {self.client_name}")
             return None, self.error(f"Unknown client '{self.client_name}'", 404)
 
         if client_type:
             client_obj = client_group.get(client_type)
             if not client_obj:
-                logger.warning(f"Unknown client type '{client_type}' for {self.client_name}")
-                return None, self.error(f"Unknown client type '{client_type}'", 404)
+                return None, self.error(f"Unknown client type '{client_type}' for {self.client_name}", 404)
 
             logger.debug(f"Using client '{self.client_name}' of type '{client_type}'")
             return client_obj, None
@@ -71,7 +69,6 @@ class BaseRoute:
         """
         Возвращает ошибку в стандартизированном JSON-формате.
         """
-        logger.error(f"[BaseRoute] Error {code}: {message}")
         payload = {
             "status": "error",
             "code": code,

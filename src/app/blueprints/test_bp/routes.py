@@ -1,13 +1,9 @@
 from flask import Blueprint
 from . import test_bp
 from .views import TestView
-from .test_service import TestFolderName, TestClientService
-from app.my_routes.base_route import BaseRoute
-from app.logs.logger import log_methods, logger
-
-import pandas as pd
-import json
-from urllib.parse import quote
+from .test_service import TestClientService
+from app.routes.base_route import BaseRoute
+from app.logs.logger import log_methods
 
 
 test_view = TestView()
@@ -23,8 +19,7 @@ class TestRoute(BaseRoute):
         """
         try:
             client, err = self.get_client("test")
-            if err:
-                return err
+            if err: return err
 
             service = TestClientService(process_client=client)
 
@@ -37,7 +32,6 @@ class TestRoute(BaseRoute):
             return self.success(result)
 
         except Exception as e:
-            logger.exception(f"Ошибка при вызове {method_name}")
             return self.error(str(e))
 
     # ─────────────────────────────────────────────────────
@@ -65,12 +59,7 @@ class TestRoute(BaseRoute):
             return self.error(e)
     
     def test(self):
-        return self._run_service("run_find_site")
-
-
-@test_bp.route('/')
-def index():
-    return test_view.index()
+        return self._run_service("run_test_service")
 
 @test_bp.route("/<client_name>", methods=["GET"])
 def test_route(client_name):
@@ -78,10 +67,16 @@ def test_route(client_name):
 
 
 
+
+# +
+@test_bp.route('/')
+def index():
+    return test_view.index()
+# +
 @test_bp.route("/forbuild/<client_name>", methods=["GET"])
 def forbuild_invoices_route(client_name):
     return TestRoute(client_name).get_ForBuild_invoices()
-
+# +
 @test_bp.route("/lockedew/<client_name>", methods=["GET"])
 def locking_ew_tables_route(client_name):
     return TestRoute(client_name).get_locked_ew()
@@ -91,8 +86,6 @@ def locking_ew_tables_route(client_name):
 @test_bp.route("/newlists/<client_name>", methods=["GET"])
 def create_hr_lists_route(client_name):
     return TestRoute(client_name).create_hr_lists()
-
-
 
 @test_bp.route("/service/<client_name>", defaults={"action": "run_forbuild_invoce_parser"})
 @test_bp.route("/service/<client_name>/<action>", methods=["GET"])
