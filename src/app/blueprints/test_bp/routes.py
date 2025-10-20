@@ -1,17 +1,54 @@
 from flask import Blueprint
 from . import test_bp
 from .views import TestView
-from .test_service import TestFolderName, BlockTabel, ForBuildInvoiceParser
+from .test_service import TestFolderName, TestClientService
 from app.my_routes.base_route import BaseRoute
 from app.logs.logger import log_methods, logger
 
 import pandas as pd
 import json
 from urllib.parse import quote
+
+
 test_view = TestView()
+
 
 @log_methods
 class TestRoute(BaseRoute):
+    """Маршруты для тестовых сценариев работы с Graph."""
+
+    def _run_service(self, method_name: str):
+        """
+        Универсальный исполнитель сервисных методов TestClientService.
+        """
+        try:
+            client, err = self.get_client("test")
+            if err:
+                return err
+
+            service = TestClientService(process_client=client)
+
+            if not hasattr(service, method_name):
+                return self.error(f"Метод '{method_name}' не найден в TestClientService", 400)
+
+            method = getattr(service, method_name)
+            result = method()
+
+            return self.success(result)
+
+        except Exception as e:
+            logger.exception(f"Ошибка при вызове {method_name}")
+            return self.error(str(e))
+
+    # ─────────────────────────────────────────────────────
+    # Маршруты используют единый метод
+    # ─────────────────────────────────────────────────────
+    def get_ForBuild_invoices(self):
+        return self._run_service("run_forbuild_invoce_parser")
+
+    def get_locked_ew(self):
+        return self._run_service("run_locking_ew_tables")
+
 
     def test(self):
         try:
@@ -95,32 +132,6 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-
-    def get_blocked_ew_xlsx_lists(self):
-        try:
-            table_files = [
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\ALSTAL\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Atal\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Chemabudowa\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\DomConstruction\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\EBF\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Lewante\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Murapol\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Spravia\Табель-2025.xlsx",
-                r"C:\Users\vlabc\SBL Group\Объекты - Документы\Sagaris Żerniki\Табель-2025.xlsx"
-            ]
-            table_password = "QP58NjC7"
-
-            for file in table_files:
-                protector = BlockTabel(file)
-                protector.open_workbook()
-                protector.protect_sheets_by_month(table_password)
-                protector.save_and_close()
-            data = {}
-            return self.success(data)
-        except Exception as e:
-            return self.error(e)
-
     def create_hr_lists(self):
         try:
             site_id="sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae8"
@@ -136,51 +147,6 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-    def get_ForBuild_messages_report(self):
-        try:
-            user_prefix = 'faktury'#'v.pivavarchyk'
-            ex_prefixes = "transfer"
-            f_sender = "efaktury@forbuild.eu"
-
-            client, err = self.get_client("test")
-            if err: return err
-
-            df = client.get_messages_with_attachments(
-                user_id=f"{user_prefix}@sblgroup.pl",
-                year=2025,
-                month=10,
-                excluded_prefixes=ex_prefixes,
-                sender=f_sender,
-            )
-            parser = ForBuildInvoiceParser(df, pdf_column="contentBytes")
-            parser_df = parser.run()
-            parser_df.drop(columns=[
-                "contentBytes", "message_id"
-            ], inplace=True, errors="ignore")
-            parser_df.to_excel("output.xlsx", index=False, engine="openpyxl")
-
-            uploaded = client.upload_all_attachments(
-                site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
-                drive_id='b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W',
-                messages_df=df,
-                folder_path="TestForBuild"
-            )
-            return self.success(uploaded)#parser_df.to_dict(orient="records"))
-        except Exception as e:
-            return self.error(e)
-
-    def test_1(self):
-        try:
-            client, err = self.get_client("site")
-            if err: return err
-
-            data = {}
-
-            return self.success(data)
-        except Exception as e:
-            return self.error(e)
-
-
 
 @test_bp.route('/')
 def index():
@@ -191,20 +157,28 @@ def test_route(client_name):
     return TestRoute(client_name).test()
 
 
-
 @test_bp.route("/forbuild/<client_name>", methods=["GET"])
-def messages_report_route(client_name):
-    return TestRoute(client_name).get_ForBuild_messages_report()
+def forbuild_invoices_route(client_name):
+    return TestRoute(client_name).get_ForBuild_invoices()
 
-@test_bp.route("/blockedxlsxlists/<client_name>", methods=["GET"])
-def blocked_ew_xlsx_lists_route(client_name):
-    return TestRoute(client_name).get_blocked_ew_xlsx_lists()
+@test_bp.route("/lockedew/<client_name>", methods=["GET"])
+def locking_ew_tables_route(client_name):
+    return TestRoute(client_name).get_locked_ew()
 
-@test_bp.route("/pdf/<client_name>", methods=["GET"])
+@test_bp.route("/newlists/<client_name>", methods=["GET"])
 def create_hr_lists_route(client_name):
     return TestRoute(client_name).create_hr_lists()
 
-@test_bp.route("/lists/<client_name>", methods=["GET"])
-def test_route_1(client_name):
-    return TestRoute(client_name).test()
+
+
+@test_bp.route("/service/<client_name>", defaults={"action": "run_forbuild_invoce_parser"})
+@test_bp.route("/service/<client_name>/<action>", methods=["GET"])
+def dynamic_service_route(client_name, action):
+    """
+    Универсальный маршрут для вызова сервисов:
+    - /service/DefaultClient → run_forbuild_invoce_parser
+    - /service/DefaultClient/run_locking_ew_tables → run_locking_ew_tables
+    """
+    return TestRoute(client_name)._run_service(action)
+
 

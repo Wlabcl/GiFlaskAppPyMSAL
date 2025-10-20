@@ -1,10 +1,11 @@
-from .base_client import GraphBaseClient
-from datetime import datetime
-from dataclasses import dataclass, field
-from typing import List, Optional
 import pandas as pd
 import base64
+from dataclasses import dataclass, field
+from typing import List, Optional
+from datetime import datetime
+
 from app.logs.logger import log_methods, logger
+from .base_client import GraphBaseClient, GraphBaseClient2
 
 
 @dataclass
@@ -87,7 +88,7 @@ def messages_to_dataframe(messages: List[Message]) -> pd.DataFrame:
 
 
 @log_methods
-class TestClient(GraphBaseClient):
+class TestClient(GraphBaseClient2):
     def __init__(self, auth, base_url):
         super().__init__(auth, base_url)
         self._resource = None
@@ -234,4 +235,4 @@ class TestClient(GraphBaseClient):
                     "status": "error",
                     "error": str(e)
                 })
-        return uploaded
+        return pd.DataFrame(uploaded)

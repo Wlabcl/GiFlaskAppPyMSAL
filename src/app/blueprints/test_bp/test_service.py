@@ -1,5 +1,4 @@
 from datetime import datetime
-from dataclasses import dataclass, asdict
 import io, re, base64, json, pdfplumber
 import pandas as pd
 from openpyxl import load_workbook
@@ -7,7 +6,9 @@ from openpyxl.styles.protection import Protection
 from openpyxl.worksheet.protection import SheetProtection
 
 from app.logs.logger import log_methods, logger
+from app.my_clients.test_client import TestClient
 
+from .models import ForBuildInvoiceItem, ForBuildInvoice
 
 
 test_info = {
@@ -32,7 +33,7 @@ test_info = {
     }
 }
 
-@log_methods
+
 class TestFolderName:
     """
     Обработка структуры папок SharePoint для построения списка сотрудников.
@@ -197,47 +198,7 @@ class BlockTabel:
         print("Файл сохранен и закрыт.")
 
 
-@dataclass
-class ForBuildInvoiceItem:
-    """Одна строка из таблицы товаров"""
-    lp: str
-    index: str
-    name: str
-    quantity: str
-    unit_price: str
-    net_value: str
-    vat_rate: str
-    gross_value: str
-
-@dataclass
-class ForBuildInvoice:
-    invoice_number: str
-    seller: str
-    buyer: str
-    issue_date: str
-    sale_date: str
-    payment_term: str
-    construction: str
-    address: str
-    responsible: str
-    items: list  # список PdfInvoiceItem
-
-    def to_records(self):
-        """Разворачивает в список словарей для DataFrame."""
-        base = asdict(self)
-        items = base.pop("items", [])
-        records = []
-        for item in items:
-            if hasattr(item, "__dataclass_fields__"):
-                records.append({**base, **asdict(item)})
-            elif isinstance(item, dict):
-                records.append({**base, **item})
-        if not records:
-            records.append(base)
-        return records
-
-
-class ForBuildInvoiceParser:
+class PdfInvoiceParser:
     def __init__(self, source_df: pd.DataFrame, pdf_column="contentBytes"):
         self.df = source_df
         self.pdf_column = pdf_column
@@ -309,7 +270,7 @@ class ForBuildInvoiceParser:
         m = re.search(pattern, text, flags)
         return m.group(1).strip() if m else None
 
-    def run(self):
+    def run(self) -> pd.DataFrame:
         results = []
         for _, row in self.df.iterrows():
             pdf_bytes = self._decode(row[self.pdf_column])
@@ -320,4 +281,64 @@ class ForBuildInvoiceParser:
             for rec in inv.to_records():
                 results.append({**row.to_dict(), **rec})
         return pd.DataFrame(results)
+
+
+@log_methods
+class TestClientService:
+    """Единый сервис: загрузка писем, парсинг PDF и выгрузка на SharePoint."""
+
+    def __init__(self, process_client: TestClient):
+        self.client = process_client
+
+    def run_forbuild_invoce_parser(self):
+        user_prefix = "faktury"#"v.pivavarchyk"
+        ex_prefixes = "transfer"
+        f_sender = "efaktury@forbuild.eu"
+
+        df = self.client.get_messages_with_attachments(
+            user_id=f"{user_prefix}@sblgroup.pl",
+            year=2025,
+            month=10,
+            excluded_prefixes=ex_prefixes,
+            sender=f_sender,
+        )
+
+        parser = PdfInvoiceParser(df, pdf_column="contentBytes")
+        result_df = parser.run()
+        result_df.drop(columns=["contentBytes", "message_id"], inplace=True, errors="ignore")
+
+        uploaded = self.client.upload_all_attachments(
+            site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
+            drive_id="b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W",
+            messages_df=df,
+            folder_path="TestForBuild",
+        )
+
+        logger.info(f"ForBuild обработано: {len(result_df)} элементов, загружено {len(uploaded)} файлов.")
+        return {
+            "parsed": result_df.to_dict(orient="records"),
+            "uploaded": uploaded.to_dict(orient="records")
+        }
+
+    def run_locking_ew_tables(self):
+        table_files = [
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\ALSTAL\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Atal\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Chemabudowa\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\DomConstruction\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\EBF\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Lewante\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Murapol\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Spravia\Табель-2025.xlsx",
+            r"C:\Users\vlabc\SBL Group\Объекты - Документы\Sagaris Żerniki\Табель-2025.xlsx"
+        ]
+        table_password = "QP58NjC7"
+
+        for file in table_files:
+            protector = BlockTabel(file)
+            protector.open_workbook()
+            protector.protect_sheets_by_month(table_password)
+            protector.save_and_close()
+        
+        return {}
 
