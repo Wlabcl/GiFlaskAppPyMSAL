@@ -14,9 +14,8 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        data = self.client.find_site_by_name("sbl")
-        print(data)
-        return data.get("id")
+        return self.run_build_workers_info_with_drive_data()
+
 
     def run_build_workers_info_with_drive_data(self):
         """
@@ -101,9 +100,14 @@ class TestClientService:
 
         # root_folders_df = drive_items_df[drive_items_df["depth"] == 0].copy()
         sub_folders_df = drive_items_df[drive_items_df["depth"] == 1].copy() 
-        result = TestWorkerDocumentsFolder(sub_folders_df).run()
+        result_df = TestWorkerDocumentsFolder(sub_folders_df).run()
 
-        return {"result": result, "count": len(result)}
+        site_id = self.client.find_site_by_name("aaa-inwest").get("id")
+        list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
+        data = self.client.add_employees_to_list_test(site_id, list_id, result_df)
+
+
+        return {"result": data, "count": len(data)}
 
 
 

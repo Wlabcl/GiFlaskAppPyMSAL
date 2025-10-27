@@ -1,9 +1,11 @@
 import json
 import pandas as pd
 import base64
+import requests
 from dataclasses import dataclass, field
 from typing import List, Optional
 from datetime import datetime
+import time
 from urllib.parse import quote
 
 from app.logs.logger import log_methods, logger
@@ -359,4 +361,154 @@ class TestClient(GraphBaseClient):
                 return drive
         return None
 
+    # ─────────────────────────────────────────────────────
+    # 🔹 Базовые методы работы со списками 
+    # ─────────────────────────────────────────────────────
+    def create_list(self, site_id: str, name: str, description: str = "", template: str = "genericList"):
+        payload = {
+            "displayName": name,
+            "description": description,
+            "list": {"template": template},
+        }
+        return self.post(f"/{self.resource()}/{site_id}/lists", json=payload).json()
+
+    def update_list(self, site_id: str, list_id: str, updates: dict):
+        return self.patch(f"/{self.resource()}/{site_id}/lists/{list_id}", json=updates).json()
+
+    def delete_list(self, site_id: str, list_id: str):
+        return self.delete(f"/{self.resource()}/{site_id}/lists/{list_id}")
+
+    def get_lists(self, site_id: str):
+        """Возвращает все списки на сайте."""
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
+
+    def get_list_columns(self, site_id: str, list_id: str):
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
+
+    def add_list_items_old(self, site_id: str, list_id: str, items: list[dict]):
+        for item in items:
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/items", json={"fields": item})
+            time.sleep(0.5)
+        return {"status": "success", "added": len(items)}
+
+    def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
+        for item in items:
+            payload = {
+                "fields@odata.type": f"SP.Data.{ctype_name}Item",
+                "fields": item,
+            }
+            self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            time.sleep(0.3)
+        return {"status": "success", "added": len(items)}
+
+    # ─────────────────────────────────────────────────────
+    # 🔹 Базовые методы работы со контент-тайпы 
+    # ─────────────────────────────────────────────────────
+
+    def create_content_type(self, site_id: str, name: str, description: str, group: str = "Custom Content Types"):
+        payload = {"name": name, "description": description, "group": group}
+        return self.post(f"/{self.resource()}/{site_id}/contentTypes", json=payload).json()
+
+    def get_content_type_columns(self, site_id: str, content_type_id: str):
+        return list(self._paginate(f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns"))
+
+    def add_content_type_column(self, site_id: str, content_type_id: str, name: str, column_type: str = "text", **kwargs):
+        payload = {"name": name, column_type: {**kwargs}}
+        return self.post(f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns", json=payload).json()
+
+    def attach_content_type_to_list(self, site_id: str, list_id: str, ctype_id: str):
+        self.post(
+            f"/sites/{site_id}/lists/{list_id}/contentTypes/addCopy",
+            json={"contentType": ctype_id}
+        )
+        logger.info(f"📎 Content Type '{ctype_id}' подключён к списку {list_id}")
+
+    # ─────────────────────────────────────────────────────
+    # 🔹 Создание справочных списков для списка Pracownicy
+    # ─────────────────────────────────────────────────────
+    def create_reference_lists(self, site_id: str):
+        """Создаёт справочные списки и заполняет начальными данными."""
+        lists_data = {
+            "Firmy": ["SBL Group", "Forbuild S.A.", "ADAMIETZ Sp. z o.o.", "Mostostal Warszawa S.A."],
+            "Stanowiska": ["Inżynier", "Brygadzista", "Operator", "Kierownik Budowy"],
+            "Obywatelstwa": ["Polska", "Ukraina", "Białoruś", "Gruzja"],
+        }
+
+        created = {}
+        for name, values in lists_data.items():
+            lst = self.create_list(site_id, name, f"Lista {name.lower()}")
+            self.add_list_items(site_id, lst["id"], [{"Title": v} for v in values])
+            created[name] = lst["id"]
+
+        print("✅ Wszystkie listy referencyjne zostały utworzone.")
+        return created
+    # ─────────────────────────────────────────────────────
+    # 🔹 Создание списка Pracownicy 
+    # ─────────────────────────────────────────────────────
+    def create_employees_list(self, site_id: str, lookup_refs: dict):
+        """Создаёт список 'Pracownicy' с полями текст, lookup и hyperlink."""
+        employees = self.create_list(site_id, "Pracownicy", "Lista pracowników")
+        list_id = employees["id"]
+
+        # Простые поля
+        for name in ["Nazwisko", "Imię"]:
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={"name": name, "text": {}})
+
+        # Lookup поля
+        for field, ref in {
+            "Firma": lookup_refs["Firmy"],
+            "Stanowisko": lookup_refs["Stanowiska"],
+            "Obywatelstwo": lookup_refs["Obywatelstwa"],
+        }.items():
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+                "name": field,
+                "lookup": {"listId": ref, "columnName": "Title"},
+            })
+
+        # Поле "Dokument" как текст (с гиперссылкой)
+        self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+            "name": "Dokument",
+            "text": {"allowMultipleLines": False, "appendChangesToExistingText": False},
+            "displayName": "Dokument"
+        })
+
+        print("✅ Lista 'Pracownicy' została utworzona.")
+        return list_id
+
+
+
+
+    def add_employees_to_list_test(self, site_id: str, list_id: str, employees: list[dict]):
+        """
+        Добавляет элементы (сотрудников) в список SharePoint "Pracownicy".
+
+        Args:
+            site_id (str): ID сайта SharePoint.
+            list_id (str): ID списка.
+            employees (list[dict]): список данных сотрудников.
+        """
+        added = []
+        for emp in employees:
+            try:
+                item_payload = {
+                    "fields": {
+                        "Title": f"{emp['surname']} {emp['given_name']}",
+                        "Nazwisko": emp.get("surname"),
+                        "Imi_x0119_": emp.get("given_name"),
+                        "tmpFirma": emp.get("hr_department"),
+                        "Stanowisko": emp.get("job_title"),
+                        "Obywatelstwo": emp.get("department"),
+                        "tmpDokumenty": f"{emp.get('hr_documents_url')}",
+                    }
+                }
+
+                endpoint = f"/sites/{site_id}/lists/{list_id}/items"
+                response = self.post(endpoint, json=item_payload).json()
+                added.append(response)
+
+            except Exception as e:
+                logger.error(f"❌ Ошибка при добавлении {emp['display_name']}: {e}")
+
+        logger.info(f"✅ Добавлено {len(added)} сотрудников в список.")
+        return added
 
