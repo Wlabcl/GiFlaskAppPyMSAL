@@ -14,49 +14,55 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        def create_site_fields(self, url_name: str = "contentTypeHub"):
-            self.client.set_resource("sites")
-            site_id = self.client.find_site_by_name(url_name).get("id")
-            new_fields = []
-            for i in range(1, 32):  # от 11 до 31 включительно
-                display_name = f"{i}.MM"
-                # internal_name: цифра первая должна быть закодирована как _x0031_ для 1, _x0032_ для 2 и т.д.
-                # проще закодировать первую цифру через Unicode, остальные как есть
+        days_fields = self.create_sile_calculated_time(url_name="aaa-inwest")
+        # site_id = self.client.find_site_by_name("aaa-inwest").get("id")
+        # days_fields = self.client.get_site_columns(site_id)
+        return days_fields
+
+    def create_site_choice_fields_days(self, url_name: str = "contentTypeHub", description: str = "defold", column_group: str = "ew_pr"):
+        site_id = self.client.find_site_by_name(url_name).get("id")
+        new_fields = []
+        for i in range(1, 4):
+            if i < 10:
+                display_name = f"0{i}.MM"
                 str_i = str(i)
-                first_char = str_i[0]
-                # кодируем первую цифру как в SharePoint (_x0031_ → '1')
-                internal_name = f"_x003{first_char}_"
-                if len(str_i) > 1:
-                    internal_name += str_i[1:] + ".MM"
+                internal_name = f"day_0{str_i}.MM"
+            else:
+                display_name = f"{i}.MM"
+                str_i = str(i)
+                internal_name = f"day_{str_i}.MM"
 
-                new_field = self.client.add_site_column_choice(
-                    site_id=site_id,
-                    display_name=display_name,
-                    internal_name=internal_name,
-                    description="",
-                    column_group="ew_pr",
-                    choices=["W", "O", "U", "2", "4", "6", "8", "10"],
-                    default_value="W"
-                )
-                new_fields.append(new_field)
-            return new_fields
-        
-        self.client.set_resource("sites")
-        site_id = self.client.find_site_by_name("contentTypeHub").get("id")
-        resp = self.client.get_site_columns(site_id)
-        data = [
-            {
-                "columnGroup": col.get("columnGroup"),
-                "defaultValue": col.get("defaultValue", {}).get("value"),
-                "displayName": col.get("displayName"),
-                "name": col.get("name"),
-                "id": col.get("id"),
-            }
-            for col in resp
-            if col.get("columnGroup") == "ew_pr"
-        ]
+            new_field = self.client.add_site_column_choice(
+                site_id=site_id,
+                display_name=display_name,
+                internal_name=internal_name,
+                description=description,
+                column_group=column_group,
+                choices=["W", "O", "U", "2", "4", "6", "8", "10"],
+                default_value="W"
+            )
+            new_fields.append(new_field)
+        return new_fields
 
-        return data
+    def create_sile_calculated_time(self, url_name: str = "contentTypeHub", description: str = "defold", column_group: str = "ew_pr"):
+        site_id = self.client.find_site_by_name(url_name).get("id")
+        formula = (
+            "=IF(ISNUMBER(VALUE([01.MM])),VALUE([01.MM]),0)"
+            "+IF(ISNUMBER(VALUE([02.MM])),VALUE([02.MM]),0)"
+            "+IF(ISNUMBER(VALUE([03.MM])),VALUE([03.MM]),0)"
+        )
+
+        self.client.add_site_column_calculated(
+            site_id=site_id,
+            display_name="SUMA_MM",
+            internal_name="SUMA_MM",
+            description=description,
+            column_group=column_group,
+            formula=formula,
+            return_type="number"
+        )
+
+
 
     def run_build_workers_info_with_drive_data(self):
         """

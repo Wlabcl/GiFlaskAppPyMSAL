@@ -510,14 +510,37 @@ class TestClient(GraphBaseClient):
         return added
 
 
-    def get_site_columns(self, site_id: str):
-        data = self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
-        return data
+
 
     def get_sites(self) -> pd.DataFrame:
         """Возвращает DataFrame со списком сайтов."""
+        self.set_resource("sites")
         data = self.get(f"/{self.resource()}").json().get("value", [])
         return data
+
+    def get_site_columns(self, site_id: str):
+        data = self.get(f"/{self.resource()}/{site_id}/columns")#.json()#.get("value", [])
+        print(data.text)
+        return data
+
+    def get_colunm_group_fields(self, url_name: str = "contentTypeHub", colunm_group: str = "ew_pr"):
+        self.set_resource("sites")
+        site_id = self.find_site_by_name(url_name).get("id")
+        resp = self.get_site_columns(site_id)
+        data = [
+            {
+                "columnGroup": col.get("columnGroup"),
+                "defaultValue": col.get("defaultValue", {}).get("value"),
+                "displayName": col.get("displayName"),
+                "name": col.get("name"),
+                "id": col.get("id"),
+            }
+            for col in resp
+            if col.get("columnGroup") == colunm_group
+        ]
+
+        return data
+
 
     def add_site_column_choice(
         self,
@@ -564,15 +587,47 @@ class TestClient(GraphBaseClient):
 
         endpoint = f"/{self.resource()}/{site_id}/columns"
         resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
 
-        logger.info(f"✅ Добавлено новое поле '{display_name}' ({internal_name}) в группу '{column_group}'")
+        logger.info(f"✅ Добавлено новое поле '{resp.get("displayName")}' ({resp.get("name")}) с ид '{resp.get("id")}'")
         return resp
 
+    def add_site_column_calculated(
+        self,
+        site_id: str,
+        display_name: str,
+        internal_name: str,
+        description: str,
+        column_group: str,
+        formula: str,
+        return_type: str = "number",
+    ):
+        """
+        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
 
-def get_site_columns(self, site_id: str, column_group: str = None):
-    data = self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
-    
-    if column_group:
-        data = [col for col in data if col.get("columnGroup") == "ew_pr"]
-    
-    return data
+        Args:
+            site_id (str): ID сайта
+            display_name (str): Отображаемое имя
+            internal_name (str): Внутреннее имя (без пробелов)
+            description (str): Описание поля
+            column_group (str): Группа
+            formula (str): Формула SharePoint (в синтаксисе Excel)
+            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
+        """
+        self.set_resource("sites")
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "calculated": {
+                "formula": formula,
+                "outputType": return_type,
+            }
+        }
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
+        return resp
