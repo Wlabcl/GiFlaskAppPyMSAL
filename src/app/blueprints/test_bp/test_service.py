@@ -14,8 +14,49 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        return self.run_build_workers_info_with_drive_data()
+        def create_site_fields(self, url_name: str = "contentTypeHub"):
+            self.client.set_resource("sites")
+            site_id = self.client.find_site_by_name(url_name).get("id")
+            new_fields = []
+            for i in range(1, 32):  # от 11 до 31 включительно
+                display_name = f"{i}.MM"
+                # internal_name: цифра первая должна быть закодирована как _x0031_ для 1, _x0032_ для 2 и т.д.
+                # проще закодировать первую цифру через Unicode, остальные как есть
+                str_i = str(i)
+                first_char = str_i[0]
+                # кодируем первую цифру как в SharePoint (_x0031_ → '1')
+                internal_name = f"_x003{first_char}_"
+                if len(str_i) > 1:
+                    internal_name += str_i[1:] + ".MM"
 
+                new_field = self.client.add_site_column_choice(
+                    site_id=site_id,
+                    display_name=display_name,
+                    internal_name=internal_name,
+                    description="",
+                    column_group="ew_pr",
+                    choices=["W", "O", "U", "2", "4", "6", "8", "10"],
+                    default_value="W"
+                )
+                new_fields.append(new_field)
+            return new_fields
+        
+        self.client.set_resource("sites")
+        site_id = self.client.find_site_by_name("contentTypeHub").get("id")
+        resp = self.client.get_site_columns(site_id)
+        data = [
+            {
+                "columnGroup": col.get("columnGroup"),
+                "defaultValue": col.get("defaultValue", {}).get("value"),
+                "displayName": col.get("displayName"),
+                "name": col.get("name"),
+                "id": col.get("id"),
+            }
+            for col in resp
+            if col.get("columnGroup") == "ew_pr"
+        ]
+
+        return data
 
     def run_build_workers_info_with_drive_data(self):
         """

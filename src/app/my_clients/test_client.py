@@ -475,9 +475,6 @@ class TestClient(GraphBaseClient):
         print("✅ Lista 'Pracownicy' została utworzona.")
         return list_id
 
-
-
-
     def add_employees_to_list_test(self, site_id: str, list_id: str, employees: list[dict]):
         """
         Добавляет элементы (сотрудников) в список SharePoint "Pracownicy".
@@ -512,3 +509,70 @@ class TestClient(GraphBaseClient):
         logger.info(f"✅ Добавлено {len(added)} сотрудников в список.")
         return added
 
+
+    def get_site_columns(self, site_id: str):
+        data = self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
+        return data
+
+    def get_sites(self) -> pd.DataFrame:
+        """Возвращает DataFrame со списком сайтов."""
+        data = self.get(f"/{self.resource()}").json().get("value", [])
+        return data
+
+    def add_site_column_choice(
+        self,
+        site_id: str,
+        display_name: str,
+        internal_name: str,
+        description: str,
+        column_group: str,
+        choices: list[str],
+        default_value: str = None,
+    ):
+        """
+        Добавляет выпадающий список (Choice column) на сайт (site-level column).
+        Эквивалент добавления поля в Content Type Hub.
+
+        Args:
+            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
+            display_name (str): Отображаемое имя колонки в UI.
+            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
+            description (str): Описание поля.
+            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
+            choices (list[str]): Список допустимых значений.
+            default_value (str): Значение по умолчанию (если есть).
+        """
+        self.set_resource("sites")
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "required": False,
+            "hidden": False,
+            "enforceUniqueValues": False,
+            "choice": {
+                "allowTextEntry": False,
+                "choices": choices,
+                "displayAs": "dropDownMenu"
+            }
+        }
+
+        if default_value:
+            payload["defaultValue"] = {"value": default_value}
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+
+        logger.info(f"✅ Добавлено новое поле '{display_name}' ({internal_name}) в группу '{column_group}'")
+        return resp
+
+
+def get_site_columns(self, site_id: str, column_group: str = None):
+    data = self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
+    
+    if column_group:
+        data = [col for col in data if col.get("columnGroup") == "ew_pr"]
+    
+    return data
