@@ -2,7 +2,7 @@ from dataclasses import dataclass, asdict, field
 from typing import Optional, Dict
 from datetime import datetime
 
-
+# {hostname},{site_collection_id},{site_id}
 test_info = {
     "sites": {
         "sbl_gruop_hub_site_id": "sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
