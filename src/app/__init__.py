@@ -3,7 +3,7 @@ from flask import Flask, render_template
 from app.auth import GraphAuth
 from app.clients_config import CLIENTS, GRAPH_BASE_URL
 
-from app.my_clients import SiteClient, MailClient, UsersClient, TestClient
+from app.my_clients import SiteClient, MailClient, UsersClient, TestClient, AdminClientSPO
 
 from .blueprints import register_blueprints
 
@@ -24,6 +24,7 @@ def create_app():
             "mail": MailClient(auth, base_url=GRAPH_BASE_URL),
             "user": UsersClient(auth, base_url=GRAPH_BASE_URL),
             "test": TestClient(auth, base_url=GRAPH_BASE_URL),
+            "adminSPO": AdminClientSPO(auth, base_url=GRAPH_BASE_URL),
         }
 
     register_blueprints(app)

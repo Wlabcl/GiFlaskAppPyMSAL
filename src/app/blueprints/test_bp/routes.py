@@ -1,7 +1,7 @@
 from flask import Blueprint
 from . import test_bp
 from .views import TestView
-from .test_service import TestClientService
+from .test_service import TestClientService, AdminClientService
 from app.routes.base_route import BaseRoute
 from app.logs.logger import log_methods
 
@@ -34,8 +34,30 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(str(e))
 
+    def _run_admin_service(self, method_name: str):
+        try:
+            client, err = self.get_client("adminSPO")
+            if err: return err
+
+            service = AdminClientService(process_client=client)
+
+            if not hasattr(service, method_name):
+                return self.error(f"Метод '{method_name}' не найден в TestClientService", 400)
+
+            method = getattr(service, method_name)
+            result = method()
+
+            return self.success(result)
+
+        except Exception as e:
+            return self.error(str(e))
+
     def test(self):
         return self._run_service("run_test_service")
+    
+    def test_admin(self):
+        return self._run_admin_service("run_test")
+    
 
     # ─────────────────────────────────────────────────────
     # Маршруты используют единый метод
@@ -69,6 +91,9 @@ class TestRoute(BaseRoute):
 def test_route(client_name):
     return TestRoute(client_name).test()
 
+@test_bp.route("/admintest/<client_name>", methods=["GET"])
+def admin_test_rout(client_name):
+    return TestRoute(client_name).test_admin()
 
 
 

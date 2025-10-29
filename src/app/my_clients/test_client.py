@@ -1,7 +1,6 @@
 import json
 import pandas as pd
 import base64
-import requests
 from dataclasses import dataclass, field
 from typing import List, Optional
 from datetime import datetime
@@ -519,8 +518,7 @@ class TestClient(GraphBaseClient):
         return data
 
     def get_site_columns(self, site_id: str):
-        data = self.get(f"/{self.resource()}/{site_id}/columns")#.json()#.get("value", [])
-        print(data.text)
+        data = self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
         return data
 
     def get_colunm_group_fields(self, url_name: str = "contentTypeHub", colunm_group: str = "ew_pr"):
@@ -541,6 +539,26 @@ class TestClient(GraphBaseClient):
 
         return data
 
+
+
+
+@log_methods
+class AdminClientSPO(GraphBaseClient):
+    def __init__(self, auth, base_url):
+        super().__init__(auth, base_url)
+        self._resource = None
+
+    def set_resource(self, name: str):
+        allowed = {"sites"}
+        if name not in allowed:
+            raise ValueError(f"Unknown resource: {name}")
+        self._resource = name
+        return self
+
+    def resource(self):
+        if not self._resource:
+            raise ValueError("Resource not set. Use set_resource('sites').")
+        return self._resource
 
     def add_site_column_choice(
         self,
@@ -565,7 +583,6 @@ class TestClient(GraphBaseClient):
             choices (list[str]): Список допустимых значений.
             default_value (str): Значение по умолчанию (если есть).
         """
-        self.set_resource("sites")
 
         payload = {
             "description": description,
@@ -614,7 +631,6 @@ class TestClient(GraphBaseClient):
             formula (str): Формула SharePoint (в синтаксисе Excel)
             return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
         """
-        self.set_resource("sites")
 
         payload = {
             "description": description,
@@ -629,5 +645,39 @@ class TestClient(GraphBaseClient):
 
         endpoint = f"/{self.resource()}/{site_id}/columns"
         resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+
         logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
         return resp
+
+    def add_content_type(self, site_id: str, name: str, description: str, group: str):
+        endpoint = f"/{self.resource()}/{site_id}/contentTypes"
+        payload = {
+            "name": name,
+            "description": description,
+            "group": group
+        }
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"✅ Добавлен тип контента '{name}' ({resp.get('id')})")
+        return resp
+
+    def add_column_to_content_type(self, site_id: str, content_type_id: str, column_id: str):
+        endpoint = f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns/add"
+        payload = {"column@odata.bind": f"{self.base_url}/sites/{site_id}/columns/{column_id}"}
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"✅ Колонка {column_id} добавлена в тип контента {content_type_id}")
+        return resp
+
+    def create_list(self, site_id: str, display_name: str, list_template: str = "genericList", content_types_enabled=True):
+        endpoint = f"/{self.resource()}/{site_id}/lists"
+        payload = {
+            "displayName": display_name,
+            "list": {"template": list_template},
+            "contentTypesEnabled": content_types_enabled
+        }
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"✅ Создан список '{display_name}' ({resp.get('id')})")
+        return resp
+
+
+

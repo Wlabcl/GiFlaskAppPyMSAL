@@ -1,8 +1,7 @@
-from .base_client import log_methods
 from .mail_client import MailClient
 from .site_client import SiteClient
 from .users_client import UsersClient
-from .test_client import TestClient
+from .test_client import TestClient, AdminClientSPO
 
 __all__ = [
     "log_methods",
@@ -10,4 +9,5 @@ __all__ = [
     "SiteClient",
     "UsersClient",
     "TestClient",
+    "AdminClientSPO",
 ]

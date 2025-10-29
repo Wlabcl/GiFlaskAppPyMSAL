@@ -1,5 +1,5 @@
 from app.logs.logger import log_methods, logger
-from app.my_clients.test_client import TestClient
+from app.my_clients import TestClient, AdminClientSPO
 
 
 @log_methods
@@ -14,23 +14,23 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        days_fields = self.create_sile_calculated_time(url_name="aaa-inwest")
-        # site_id = self.client.find_site_by_name("aaa-inwest").get("id")
-        # days_fields = self.client.get_site_columns(site_id)
+        # days_fields = self.create_sile_calculated_time(url_name="aaa-inwest")
+        site_id = self.client.find_site_by_name("aaa-inwest").get("id")
+        days_fields = self.client.get_site_columns(site_id)
         return days_fields
 
     def create_site_choice_fields_days(self, url_name: str = "contentTypeHub", description: str = "defold", column_group: str = "ew_pr"):
         site_id = self.client.find_site_by_name(url_name).get("id")
         new_fields = []
-        for i in range(1, 4):
+        for i in range(1, 32):
             if i < 10:
-                display_name = f"0{i}.MM"
+                display_name = f"0{i}"
                 str_i = str(i)
-                internal_name = f"day_0{str_i}.MM"
+                internal_name = f"month_day_0{str_i}"
             else:
-                display_name = f"{i}.MM"
+                display_name = f"{i}"
                 str_i = str(i)
-                internal_name = f"day_{str_i}.MM"
+                internal_name = f"month_day_{str_i}"
 
             new_field = self.client.add_site_column_choice(
                 site_id=site_id,
@@ -38,7 +38,7 @@ class TestClientService:
                 internal_name=internal_name,
                 description=description,
                 column_group=column_group,
-                choices=["W", "O", "U", "2", "4", "6", "8", "10"],
+                choices=["W", "O", "U", "2", "4", "6", "8", "10", "12"],
                 default_value="W"
             )
             new_fields.append(new_field)
@@ -50,11 +50,39 @@ class TestClientService:
             "=IF(ISNUMBER(VALUE([01.MM])),VALUE([01.MM]),0)"
             "+IF(ISNUMBER(VALUE([02.MM])),VALUE([02.MM]),0)"
             "+IF(ISNUMBER(VALUE([03.MM])),VALUE([03.MM]),0)"
+            "+IF(ISNUMBER(VALUE([04.MM])),VALUE([04.MM]),0)"
+            "+IF(ISNUMBER(VALUE([05.MM])),VALUE([05.MM]),0)"
+            "+IF(ISNUMBER(VALUE([06.MM])),VALUE([06.MM]),0)"
+            "+IF(ISNUMBER(VALUE([07.MM])),VALUE([07.MM]),0)"
+            "+IF(ISNUMBER(VALUE([08.MM])),VALUE([08.MM]),0)"
+            "+IF(ISNUMBER(VALUE([09.MM])),VALUE([09.MM]),0)"
+            "+IF(ISNUMBER(VALUE([10.MM])),VALUE([10.MM]),0)"
+            "+IF(ISNUMBER(VALUE([11.MM])),VALUE([11.MM]),0)"
+            "+IF(ISNUMBER(VALUE([12.MM])),VALUE([12.MM]),0)"
+            "+IF(ISNUMBER(VALUE([13.MM])),VALUE([13.MM]),0)"
+            "+IF(ISNUMBER(VALUE([14.MM])),VALUE([14.MM]),0)"
+            "+IF(ISNUMBER(VALUE([15.MM])),VALUE([15.MM]),0)"
+            "+IF(ISNUMBER(VALUE([16.MM])),VALUE([16.MM]),0)"
+            "+IF(ISNUMBER(VALUE([17.MM])),VALUE([17.MM]),0)"
+            "+IF(ISNUMBER(VALUE([18.MM])),VALUE([18.MM]),0)"
+            "+IF(ISNUMBER(VALUE([19.MM])),VALUE([19.MM]),0)"
+            "+IF(ISNUMBER(VALUE([20.MM])),VALUE([20.MM]),0)"
+            "+IF(ISNUMBER(VALUE([21.MM])),VALUE([21.MM]),0)"
+            "+IF(ISNUMBER(VALUE([22.MM])),VALUE([22.MM]),0)"
+            "+IF(ISNUMBER(VALUE([23.MM])),VALUE([23.MM]),0)"
+            "+IF(ISNUMBER(VALUE([24.MM])),VALUE([24.MM]),0)"
+            "+IF(ISNUMBER(VALUE([25.MM])),VALUE([25.MM]),0)"
+            "+IF(ISNUMBER(VALUE([26.MM])),VALUE([26.MM]),0)"
+            "+IF(ISNUMBER(VALUE([27.MM])),VALUE([27.MM]),0)"
+            "+IF(ISNUMBER(VALUE([28.MM])),VALUE([28.MM]),0)"
+            "+IF(ISNUMBER(VALUE([29.MM])),VALUE([29.MM]),0)"
+            "+IF(ISNUMBER(VALUE([30.MM])),VALUE([30.MM]),0)"
+            "+IF(ISNUMBER(VALUE([31.MM])),VALUE([31.MM]),0)"
         )
 
         self.client.add_site_column_calculated(
             site_id=site_id,
-            display_name="SUMA_MM",
+            display_name="Czasy Pracy",
             internal_name="SUMA_MM",
             description=description,
             column_group=column_group,
@@ -377,3 +405,18 @@ class TestClientService:
         return {}
 
 
+
+@log_methods
+class AdminClientService:
+    """Единый сервис: """
+
+    def __init__(self, process_client: AdminClientSPO):
+        """
+        Args:
+            process_client (AdminClientSPO): клиент Graph API, инициализированный через GraphAuth.
+        """
+        self.client = process_client
+
+    def run_test(self):
+        test_resp = self.client.base_url
+        return test_resp
