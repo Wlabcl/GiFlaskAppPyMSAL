@@ -650,13 +650,15 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
         return resp
 
-    def add_content_type(self, site_id: str, name: str, description: str, group: str):
+    def add_content_type(self, site_id: str, name: str, description: str, group: str, parent_id: str = "0x01"):
         endpoint = f"/{self.resource()}/{site_id}/contentTypes"
         payload = {
             "name": name,
             "description": description,
-            "group": group
+            "group": group,
+            "parentId": parent_id
         }
+        logger.info(f"Payload для создания Content Type: {payload}")
         resp = self.post(endpoint, json=payload).json()
         logger.info(f"✅ Добавлен тип контента '{name}' ({resp.get('id')})")
         return resp
