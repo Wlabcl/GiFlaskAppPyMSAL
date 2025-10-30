@@ -14,16 +14,12 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        # days_fields = self.create_sile_calculated_time(url_name="aaa-inwest")
-        site_id = self.client.find_site_by_name("aaa-hr").get("id")
-        # days_fields = self.client.get_site_columns(site_id)
-        site_cts = self.client.get(f"/sites/{site_id}/contentTypes").json()
-        for ct in site_cts["value"]:
-            print(ct["id"], ct["name"])
+        site_id = self.client.find_site_by_name("sbl_hr").get("id")
+        data = self.client.find_list_by_name(site_id, "Pracownicy")
 
-        return site_id
+        return data
 
-    def create_site_choice_fields_days(self, url_name: str = "contentTypeHub", description: str = "defold", column_group: str = "ew_pr"):
+    def create_site_choice_fields_days(self, url_name: str = "contentTypeHub", description: str = "default", column_group: str = "ew_pr"):
         site_id = self.client.find_site_by_name(url_name).get("id")
         new_fields = []
         for i in range(1, 32):
@@ -48,7 +44,7 @@ class TestClientService:
             new_fields.append(new_field)
         return new_fields
 
-    def create_sile_calculated_time(self, url_name: str = "contentTypeHub", description: str = "defold", column_group: str = "ew_pr"):
+    def create_sile_calculated_time(self, url_name: str = "contentTypeHub", description: str = "default", column_group: str = "ew_pr"):
         site_id = self.client.find_site_by_name(url_name).get("id")
         formula = (
             "=IF(ISNUMBER(VALUE([01.MM])),VALUE([01.MM]),0)"
@@ -177,7 +173,7 @@ class TestClientService:
             include="folders"
         )
 
-        # root_folders_df = drive_items_df[drive_items_df["depth"] == 0].copy()
+        # data = drive_items_df[drive_items_df["depth"] == 0].copy()
         sub_folders_df = drive_items_df[drive_items_df["depth"] == 1].copy() 
         result_df = TestWorkerDocumentsFolder(sub_folders_df).run()
 
@@ -422,56 +418,32 @@ class AdminClientService:
         self.client = process_client
 
     def run_test(self):
-        my_test_client = self.client.set_resource("sites")
+        self.client.set_resource("sites")
+        site_id = "sblgroupspzoo.sharepoint.com,abe86290-c4c0-4256-a3c9-022069d79349,fc03425a-0285-44fa-a905-13f634ce9a90"
+        lists_data = {
+            "Firmy1": [
+                "SBL Group", "JDG Labazhevich", "JDG Vishneuski"
+            ],
+            "Stanowiska1": [
+                "Murarz", "Magazynier", "Betoniarz-zbrojarz",
+                "Kierownik Budowy", "Cieśla", "Cieśla szalunkowy",
+                "Księgowy", "Monter izolacji budowlanych", "Pomocniczy pracownik budowlany",
+                "Prezes", "Sprzątaczka", "Technik budownictwa",
+                "Zbrojarz"
+            ],
+            "Obywatelstwa1": [
+                "Polska", "Ukraina",
+                "Białoruś", "Gruzja",
+                "Turkmenistan", "Uzbekistan",
+            ],
+        }
+        # lists = self.client.create_reference_lists(site_id, lists_data)
+        data = {
+            "Firmy": "4c22a1c2-7aea-4def-a8de-0c85a372ed2a",
+            "Obywatelstwa": "e3101310-214d-4ef4-a4c8-5361ab6e0fb6",
+            "Stanowiska": "94b30e60-4ba0-487b-9c82-fc52ca6b27a3"
+        }
 
-        SITE_ID = "sblgroupspzoo.sharepoint.com,cc6a09e9-4f2f-476e-9ab7-7d87bd78f000,93327250-5859-4a4c-8602-790a2eeb3ae8"
-
-        # 2. Добавляем выпадающий список (Choice column)
-        col_choice = my_test_client.add_site_column_choice(
-            site_id=SITE_ID,
-            display_name="Статус проекта",
-            internal_name="StatusProject",
-            description="Текущее состояние проекта",
-            column_group="ew_pr",
-            choices=["Запланирован", "В процессе", "Завершен"],
-            default_value="Запланирован"
-        )
-
-        # 3. Добавляем вычисляемую колонку
-        col_calc = my_test_client.add_site_column_calculated(
-            site_id=SITE_ID,
-            display_name="Срок (дней)",
-            internal_name="ProjectDays",
-            description="Разница между датами начала и окончания",
-            column_group="ew_pr",
-            formula="=DATEDIF([StartDate],[EndDate],\"D\")",
-            return_type="number"
-        )
-
-        # 4. Создаём тип контента
-        ct = my_test_client.add_content_type(
-            site_id=SITE_ID,
-            name="ct_ew_pr",
-            description="Тип контента для документов проекта",
-            group="ew_pr",
-            parent_id="0x0101009D1CB255DA76424F860D91F20E6C4118"
-        )
-
-        # 5. Добавляем колонку выбора в тип контента
-        my_test_client.add_column_to_content_type(
-            site_id=SITE_ID,
-            content_type_id=ct["id"],
-            column_id=col_choice["id"]
-        )
-
-        # 6. Создаём список с включёнными типами контента
-        lst = my_test_client.create_list(
-            site_id=SITE_ID,
-            display_name="ProjectTasks",
-            list_template="genericList",
-            content_types_enabled=True
-        )
-
-        print("✅ Проверка завершена успешно")
-
-        return {}
+        site_id2 = "sblgroupspzoo.sharepoint.com,4d52b0e9-be85-4c14-826b-b8fdc5bd56a5,49a98243-aaf0-463e-b029-e4367c8df9a0"
+        lists = self.client.create_employees_list(site_id2, lists_data, "Pracownicy1")
+        return lists

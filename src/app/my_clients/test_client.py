@@ -2,7 +2,7 @@ import json
 import pandas as pd
 import base64
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import Dict, List, Optional
 from datetime import datetime
 import time
 from urllib.parse import quote
@@ -342,7 +342,7 @@ class TestClient(GraphBaseClient):
     # 🔹 Вспомогательные внутренние методы
     # ─────────────────────────────────────────────────────
 
-    def find_site_by_name(self, url_name: str) -> json:
+    def find_site_by_name(self, url_name: str) -> dict:
         self.set_resource("sites")
 
         url_name = url_name.strip().lower()
@@ -350,7 +350,7 @@ class TestClient(GraphBaseClient):
 
         return resp
 
-    def find_drive_by_name(self, site_id: str, drive_name: str) -> json:
+    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
         """Возвращает метаданные библиотеки документов (drive) по имени."""
         self.set_resource("sites")
 
@@ -359,6 +359,31 @@ class TestClient(GraphBaseClient):
             if drive.get("name", "").lower() == drive_name:
                 return drive
         return None
+
+    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
+        """
+        Возвращает объект списка SharePoint по его имени.
+
+        Args:
+            site_id (str): Идентификатор сайта.
+            list_name (str): Отображаемое имя списка (displayName).
+
+        Returns:
+            dict: JSON-объект списка или {} если не найден.
+        """
+        self.set_resource("sites")
+        lists = self.get_lists(site_id)
+
+        for lst in lists:
+            if lst.get("displayName", "").lower() == list_name.lower():
+                list_id = lst.get("id")
+                columns = self.get_list_columns(site_id, list_id)
+                data = []
+                for col in columns:
+                    if col.get("columnGroup", "").lower() == "_pracownik_hr":
+                        data.append(col)
+                return data
+        return {}
 
     # ─────────────────────────────────────────────────────
     # 🔹 Базовые методы работы со списками 
@@ -404,10 +429,6 @@ class TestClient(GraphBaseClient):
     # 🔹 Базовые методы работы со контент-тайпы 
     # ─────────────────────────────────────────────────────
 
-    def create_content_type(self, site_id: str, name: str, description: str, group: str = "Custom Content Types"):
-        payload = {"name": name, "description": description, "group": group}
-        return self.post(f"/{self.resource()}/{site_id}/contentTypes", json=payload).json()
-
     def get_content_type_columns(self, site_id: str, content_type_id: str):
         return list(self._paginate(f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns"))
 
@@ -425,21 +446,14 @@ class TestClient(GraphBaseClient):
     # ─────────────────────────────────────────────────────
     # 🔹 Создание справочных списков для списка Pracownicy
     # ─────────────────────────────────────────────────────
-    def create_reference_lists(self, site_id: str):
+    def create_reference_lists(self, site_id: str, lists_data: list[dict]):
         """Создаёт справочные списки и заполняет начальными данными."""
-        lists_data = {
-            "Firmy": ["SBL Group", "Forbuild S.A.", "ADAMIETZ Sp. z o.o.", "Mostostal Warszawa S.A."],
-            "Stanowiska": ["Inżynier", "Brygadzista", "Operator", "Kierownik Budowy"],
-            "Obywatelstwa": ["Polska", "Ukraina", "Białoruś", "Gruzja"],
-        }
-
         created = {}
         for name, values in lists_data.items():
             lst = self.create_list(site_id, name, f"Lista {name.lower()}")
             self.add_list_items(site_id, lst["id"], [{"Title": v} for v in values])
             created[name] = lst["id"]
-
-        print("✅ Wszystkie listy referencyjne zostały utworzone.")
+            logger.info(f"Createl list: {name} with id: {lst["id"]}")
         return created
     # ─────────────────────────────────────────────────────
     # 🔹 Создание списка Pracownicy 
@@ -650,36 +664,86 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
         return resp
 
-    def add_content_type(self, site_id: str, name: str, description: str, group: str, parent_id: str = "0x01"):
-        endpoint = f"/{self.resource()}/{site_id}/contentTypes"
+
+    def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
+        for item in items:
+            payload = {
+                # "fields@odata.type": f"SP.Data.{ctype_name}Item",   del!!
+                "fields": item,
+            }
+            self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            time.sleep(0.5)
+        return {"status": "success", "added": len(items)}
+
+    def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         payload = {
-            "name": name,
+            "displayName": name,
             "description": description,
-            "group": group,
-            "parentId": parent_id
+            "list": {"template": template},
+            "contentTypesEnabled": True
         }
-        logger.info(f"Payload для создания Content Type: {payload}")
-        resp = self.post(endpoint, json=payload).json()
-        logger.info(f"✅ Добавлен тип контента '{name}' ({resp.get('id')})")
-        return resp
+        return self.post(f"/{self.resource()}/{site_id}/lists", json=payload).json()
 
-    def add_column_to_content_type(self, site_id: str, content_type_id: str, column_id: str):
-        endpoint = f"/{self.resource()}/{site_id}/contentTypes/{content_type_id}/columns/add"
-        payload = {"column@odata.bind": f"{self.base_url}/sites/{site_id}/columns/{column_id}"}
-        resp = self.post(endpoint, json=payload).json()
-        logger.info(f"✅ Колонка {column_id} добавлена в тип контента {content_type_id}")
-        return resp
+    def create_reference_lists(self, site_id: str, lists_data: dict[str, list[str]]):
+        """Создаёт справочные списки и заполняет начальными данными."""
+        created = {}
+        for name, values in lists_data.items():
+            lst = self.create_list(site_id, name, f"Lista {name.lower()}")
+            time.sleep(0.5)
+            self.add_list_items(site_id, lst["id"], [{"Title": v} for v in values])
+            created[name] = lst["id"]
+            logger.info(f"Created list: {name} with id: {lst['id']}")
+            time.sleep(0.3)
+        return created
 
-    def create_list(self, site_id: str, display_name: str, list_template: str = "genericList", content_types_enabled=True):
-        endpoint = f"/{self.resource()}/{site_id}/lists"
-        payload = {
-            "displayName": display_name,
-            "list": {"template": list_template},
-            "contentTypesEnabled": content_types_enabled
-        }
-        resp = self.post(endpoint, json=payload).json()
-        logger.info(f"✅ Создан список '{display_name}' ({resp.get('id')})")
-        return resp
+    def create_employees_list(
+            self,
+            site_id: str,
+            lookup_lists_data: dict[str, list[str]],
+            list_name: str,
+            list_description: str = "default"
+        ):
+        """Создаёт список 'Pracownicy' с полями текст, lookup и hyperlink."""
+        employees = self.create_list(site_id, list_name, list_description)
+        time.sleep(0.5)
+        list_id = employees["id"]
+        lookup_refs = self.create_reference_lists(site_id, lookup_lists_data)
+
+        for name in ["Nazwisko", "Imię"]:
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns",
+                      json={
+                          "name": name.lower(),
+                          "displayName": name,
+                          "text": {}
+                          }
+            )
+
+        time.sleep(0.3)
+
+        for field, ref in {
+            "Firma": lookup_refs["Firmy"],
+            "Stanowisko": lookup_refs["Stanowiska"],
+            "Obywatelstwo": lookup_refs["Obywatelstwa"],
+        }.items():
+            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+                "name": field.lower(),
+                "displayName": field,
+                "lookup": {"listId": ref, "columnName": "Title", "allowMultipleValues": False},
+            })
+
+        time.sleep(0.3)
+        # TODO: not work!!
+        self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+            "name": "Dokument",
+            "hyperlinkOrPicture": {"isPicture": False},
+            "displayName": "Dokumenty"
+        })
+
+        logger.info(f"Created list: {list_name} with id: {list_id}")
+
+        lookup_refs[list_name] = list_id
+        return lookup_refs
+
 
 
 
