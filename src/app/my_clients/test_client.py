@@ -1,4 +1,3 @@
-import json
 import pandas as pd
 import base64
 from dataclasses import dataclass, field
@@ -376,13 +375,7 @@ class TestClient(GraphBaseClient):
 
         for lst in lists:
             if lst.get("displayName", "").lower() == list_name.lower():
-                list_id = lst.get("id")
-                columns = self.get_list_columns(site_id, list_id)
-                data = []
-                for col in columns:
-                    if col.get("columnGroup", "").lower() == "_pracownik_hr":
-                        data.append(col)
-                return data
+                return lst
         return {}
 
     # ─────────────────────────────────────────────────────
@@ -410,10 +403,49 @@ class TestClient(GraphBaseClient):
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
 
     def add_list_items_old(self, site_id: str, list_id: str, items: list[dict]):
+        def normalize_fields(rec: dict) -> dict:
+            numeric_fields = [
+                "quantity", "unit_price", "net_value",
+                "gross_value", "vat_rate", "lp"
+            ]
+            date_fields = ["issue_date", "sale_date"]
+
+            result = {}
+            for k, v in rec.items():
+                if k in numeric_fields:
+                    if v is None:
+                        result[k] = None
+                    else:
+                        # Убираем пробелы и заменяем запятые на точки
+                        try:
+                            result[k] = float(str(v).replace(" ", "").replace(",", "."))
+                        except ValueError:
+                            result[k] = None
+
+                elif k in date_fields:
+                    # Только дата в формате YYYY-MM-DD
+                    if isinstance(v, str):
+                        result[k] = v.split("T")[0] if "T" in v else v
+                    else:
+                        result[k] = v
+
+                else:
+                    result[k] = v
+
+            # Поле Title обязательно
+            result["Title"] = rec.get("invoice_number", "Без названия")
+            return result
+
         for item in items:
-            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/items", json={"fields": item})
+            normalized = normalize_fields(item)
+            self.post(
+                f"/{self.resource()}/{site_id}/lists/{list_id}/items",
+                json={"fields": normalized}
+            )
             time.sleep(0.5)
+
         return {"status": "success", "added": len(items)}
+
 
     def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
         for item in items:
@@ -504,11 +536,11 @@ class TestClient(GraphBaseClient):
                     "fields": {
                         "Title": f"{emp['surname']} {emp['given_name']}",
                         "Nazwisko": emp.get("surname"),
-                        "Imi_x0119_": emp.get("given_name"),
-                        "tmpFirma": emp.get("hr_department"),
-                        "Stanowisko": emp.get("job_title"),
-                        "Obywatelstwo": emp.get("department"),
-                        "tmpDokumenty": f"{emp.get('hr_documents_url')}",
+                        "FirstName": emp.get("given_name"),
+                        "tmpF": emp.get("hr_department"),
+                        # "Stanowisko": emp.get("job_title"),
+                        # "Obywatelstwo": emp.get("department"),
+                        "tmpD": f"{emp.get('hr_documents_url')}",
                     }
                 }
 
@@ -521,10 +553,7 @@ class TestClient(GraphBaseClient):
 
         logger.info(f"✅ Добавлено {len(added)} сотрудников в список.")
         return added
-
-
-
-
+# --------------------------------
     def get_sites(self) -> pd.DataFrame:
         """Возвращает DataFrame со списком сайтов."""
         self.set_resource("sites")
@@ -553,6 +582,134 @@ class TestClient(GraphBaseClient):
 
         return data
 
+    def add_site_column_choice(
+        self,
+        site_id: str,
+        display_name: str,
+        internal_name: str,
+        description: str,
+        column_group: str,
+        choices: list[str],
+        default_value: str = None,
+    ):
+        """
+        Добавляет выпадающий список (Choice column) на сайт (site-level column).
+        Эквивалент добавления поля в Content Type Hub.
+
+        Args:
+            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
+            display_name (str): Отображаемое имя колонки в UI.
+            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
+            description (str): Описание поля.
+            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
+            choices (list[str]): Список допустимых значений.
+            default_value (str): Значение по умолчанию (если есть).
+        """
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "required": False,
+            "hidden": False,
+            "enforceUniqueValues": False,
+            "choice": {
+                "allowTextEntry": False,
+                "choices": choices,
+                "displayAs": "dropDownMenu"
+            }
+        }
+
+        if default_value:
+            payload["defaultValue"] = {"value": default_value}
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+
+        logger.info(f"✅ Добавлено новое поле '{resp.get("displayName")}' ({resp.get("name")}) с ид '{resp.get("id")}'")
+        return resp
+
+    def add_site_column_calculated(
+        self,
+        site_id: str,
+        display_name: str,
+        internal_name: str,
+        description: str,
+        column_group: str,
+        formula: str,
+        return_type: str = "number",
+    ):
+        """
+        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
+
+        Args:
+            site_id (str): ID сайта
+            display_name (str): Отображаемое имя
+            internal_name (str): Внутреннее имя (без пробелов)
+            description (str): Описание поля
+            column_group (str): Группа
+            formula (str): Формула SharePoint (в синтаксисе Excel)
+            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
+        """
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "calculated": {
+                "formula": formula,
+                "outputType": return_type,
+            }
+        }
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+
+        logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
+        return resp
+# --------------------------------
+    def add_site_column_text(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "text": {}  # обычное текстовое поле
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"🧱 Создан текстовый столбец: {display_name}")
+        return resp
+
+    def add_site_column_number(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "number": {}
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"🔢 Создан числовой столбец: {display_name}")
+        return resp
+
+    def add_site_column_datetime(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "dateTime": {"displayAs": "default", "format": "dateOnly"}
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        logger.info(f"📅 Создан столбец даты: {display_name}")
+        return resp
 
 
 
@@ -664,7 +821,7 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
         return resp
 
-
+# --------------------------------
     def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
         for item in items:
             payload = {

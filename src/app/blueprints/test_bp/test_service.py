@@ -1,5 +1,8 @@
 from app.logs.logger import log_methods, logger
 from app.my_clients import TestClient, AdminClientSPO
+import time
+import json
+import datetime
 
 
 @log_methods
@@ -14,10 +17,350 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
-        site_id = self.client.find_site_by_name("sbl_hr").get("id")
-        data = self.client.find_list_by_name(site_id, "Pracownicy")
+        import pandas as pd
+        from .models import ForBuildInvoiceItem, ForBuildInvoice
+        import io, re, base64, pdfplumber
+
+        class PdfInvoiceParser:
+            def __init__(self, source_df: pd.DataFrame, pdf_column="contentBytes"):
+                self.df = source_df
+                self.pdf_column = pdf_column
+
+            def _decode(self, content):
+                if isinstance(content, str):
+                    return base64.b64decode(content)
+                return content
+
+            def extract_text_tables(self, pdf_bytes):
+                """Извлекает текст и таблицы из PDF. Поддерживает base64."""
+                # если передана строка — декодируем
+                if isinstance(pdf_bytes, str):
+                    try:
+                        pdf_bytes = base64.b64decode(pdf_bytes)
+                    except Exception:
+                        raise ValueError("Передана строка, не являющаяся корректной base64-кодировкой PDF")
+
+                with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+                    text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+                    tables = [row for page in pdf.pages for tbl in (page.extract_tables() or []) for row in tbl if any(row)]
+                return text, tables
+
+            def parse_invoice(self, text, tables):
+                if not text or not text.strip().startswith("Faktura VAT nr"):
+                    return None
+
+                invoice_number = self._find(r"Faktura VAT nr:\s*([A-Z0-9/\-]+)", text)
+                seller = self._find(r"SPRZEDAWCA.*?\n(.*?)Data", text, re.S)
+                buyer = self._find(r"NABYWCA.*?\n(.*?)NIP", text, re.S)
+                issue_date = self._find(r"Data wystawienia\s*:\s*([\d\-]+)", text)
+                sale_date = self._find(r"Data sprzedaży\s*:\s*([\d\-]+)", text)
+                payment_term = self._find(r"Termin płatności\s*([\d\-]+)", text)
+                construction = self._find(r"Budowa:\s*(.*)", text)
+                address = self._find(r"Budowa:.*\n(.*)\n", text)
+                responsible = self._find(r"Odpowiedzialny:\s*(.*)", text)
+
+                items = []
+                for row in tables:
+                    if len(row) >= 9 and re.match(r"^\d+$", str(row[0])):
+                        try:
+                            items.append(ForBuildInvoiceItem(
+                                lp=row[0],
+                                index=row[1],
+                                name=row[2],
+                                quantity=row[4],
+                                unit_price=row[5],
+                                net_value=row[6],
+                                vat_rate=row[7],
+                                gross_value=row[9] if len(row) > 9 else None
+                            ))
+                        except Exception:
+                            continue
+
+                return ForBuildInvoice(
+                    invoice_number=invoice_number,
+                    seller=seller,
+                    buyer=buyer,
+                    issue_date=issue_date,
+                    sale_date=sale_date,
+                    payment_term=payment_term,
+                    construction=construction,
+                    address=address,
+                    responsible=responsible,
+                    items=items
+                )
+
+            def _find(self, pattern, text, flags=0):
+                m = re.search(pattern, text, flags)
+                return m.group(1).strip() if m else None
+
+            def run(self) -> pd.DataFrame:
+                results = []
+                for _, row in self.df.iterrows():
+                    pdf_bytes = self._decode(row[self.pdf_column])
+                    text, tables = self.extract_text_tables(pdf_bytes)
+                    inv = self.parse_invoice(text, tables)
+                    if not inv:
+                        continue
+                    for rec in inv.to_records():
+                        results.append({**row.to_dict(), **rec})
+                return pd.DataFrame(results)
+
+        user_prefix = "faktury"#"v.pivavarchyk"
+        ex_prefixes = "transfer"
+        f_sender = "efaktury@forbuild.eu"
+
+        df = self.client.get_messages_with_attachments(
+            user_id=f"{user_prefix}@sblgroup.pl",
+            year=2025,
+            month=10,
+            excluded_prefixes=ex_prefixes,
+            sender=f_sender,
+        )
+
+        parser = PdfInvoiceParser(df, pdf_column="contentBytes")
+        result_df = parser.run()
+        result_df.drop(columns=["contentBytes", "message_id"], inplace=True, errors="ignore")
+
+        results = self.save_invoices_to_library(
+            invoices=result_df
+        )
+
+        # site_name="sbl_hr"
+        # list_name="ForBuild"
+        # site_id = self.client.find_site_by_name(site_name).get("id")
+        # list_id = self.client.find_list_by_name(site_id, list_name).get("id")
+        # results = self.client.get_list_columns(site_id, list_id)
+
+        return results
+
+
+
+
+    def save_invoices_to_library(self, site_name="sbl_hr", list_name="ForBuild", invoices=None):
+        if invoices is None or (hasattr(invoices, "empty") and invoices.empty):
+            logger.warning("⚠️ Brak faktur do zapisania")
+            return []
+
+        # Если это DataFrame — преобразуем в список словарей
+        if hasattr(invoices, "to_dict"):
+            invoices = invoices.to_dict(orient="records")
+
+        site = self.client.find_site_by_name(site_name)
+        site_id = site.get("id")
+        library = self.client.find_list_by_name(site_id, list_name)
+        list_id = library.get("id")
+
+        results = []
+
+        for inv in invoices:
+            
+            # если это dataclass (ForBuildInvoice)
+            if hasattr(inv, "to_records"):
+                records = inv.to_records()
+            # если это dict (например, из DataFrame)
+            elif isinstance(inv, dict):
+                records = [inv]
+            else:
+                logger.warning(f"⚠️ Nieznany typ rekordu: {type(inv)}")
+                continue
+
+            for rec in records:
+                logger.debug(f"rec: {json.dumps(rec, ensure_ascii=False)}")
+                fields = {
+                    "invoice_number": self._normalize_field_value(rec.get("invoice_number")),
+                    "seller": self._normalize_field_value(rec.get("seller")),
+                    "buyer": self._normalize_field_value(rec.get("buyer")),
+                    "issue_date": self._normalize_field_value(rec.get("issue_date"), "date"),
+                    "sale_date": self._normalize_field_value(rec.get("sale_date"), "date"),
+                    "payment_term": self._normalize_field_value(rec.get("payment_term")),
+                    "construction": self._normalize_field_value(rec.get("construction")),
+                    "address": self._normalize_field_value(rec.get("address")),
+                    "responsible": self._normalize_field_value(rec.get("responsible")),
+                    "lp": self._normalize_field_value(rec.get("lp")),
+                    "index_name": self._normalize_field_value(rec.get("index")),
+                    "lp_name": self._normalize_field_value(rec.get("name")),
+                    "quantity": self._normalize_field_value(rec.get("quantity"), "number"),
+                    "unit_price": self._normalize_field_value(rec.get("unit_price"), "number"),
+                    "net_value": self._normalize_field_value(rec.get("net_value"), "number"),
+                    "vat_rate": self._normalize_field_value(rec.get("vat_rate"), "number"),
+                    "gross_value": self._normalize_field_value(rec.get("gross_value"), "number"),
+                }
+
+                logger.debug(f"fields: {fields}")
+                res = self.client.add_list_items_old(site_id, list_id, [fields])
+                results.append(res)
+                time.sleep(0.2)
+
+        logger.info(f"✅ Zapisano {len(results)} rekordów faktur w bibliotece")
+        return results
+
+    def _normalize_field_value(self, value, expected_type="text"):
+        """Приводит значения к нужному типу перед отправкой в SharePoint"""
+        if value in (None, "None", "", "null"):
+            return ""
+
+        if expected_type == "number":
+            v = str(value).replace(" ", "").replace(",", ".")
+            try:
+                return float(v)
+            except ValueError:
+                return 0.0
+
+        if expected_type == "date":
+            if isinstance(value, (datetime.date, datetime.datetime)):
+                return value.isoformat()
+            try:
+                return str(value)
+            except Exception:
+                return ""
+
+        return str(value).strip()
+
+    @staticmethod
+    def _safe_float(v):
+        try:
+            return float(str(v).replace(",", "."))
+        except Exception:
+            return None
+
+    def create_invoice_base_columns(self, site_name="sbl_hr", column_group="_invoice_meta"):
+        site_id = self.client.find_site_by_name(site_name).get("id")
+
+        columns = [
+            # текстовые
+            ("invoice_number", "invoice_number", "text", "Numer faktury"),
+            ("seller", "seller", "text", "Sprzedawca"),
+            ("buyer", "buyer", "text", "Nabywca"),
+            ("payment_term", "payment_term", "text", "Termin płatności"),
+            ("construction", "construction", "text", "Budowa"),
+            ("address", "address", "text", "Adres"),
+            ("responsible", "responsible", "text", "Odpowiedzialny"),
+            # числовые
+            ("quantity", "quantity", "number", "Ilość"),
+            ("vat_rate", "vat_rate", "number", "Stawka VAT (%)"),
+            # даты
+            ("issue_date", "issue_date", "dateTime", "Data wystawienia"),
+            ("sale_date", "sale_date", "dateTime", "Data sprzedaży"),
+        ]
+
+        created = []
+        for display, internal, ftype, desc in columns:
+            if ftype == "text":
+                created.append(self.client.add_site_column_text(site_id, display, internal, desc, column_group))
+            elif ftype == "number":
+                created.append(self.client.add_site_column_number(site_id, display, internal, desc, column_group))
+            elif ftype == "dateTime":
+                created.append(self.client.add_site_column_datetime(site_id, display, internal, desc, column_group))
+            time.sleep(0.3)
+
+        logger.info("✅ Utworzono podstawowe kolumny faktur")
+        return created
+
+
+    def run_ew_service(self):
+        data = []
+        
+        formula_summ = (
+            '=JEŻELI(CZY.LICZBA(WARTOŚĆ([01]));WARTOŚĆ([01]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([02]));WARTOŚĆ([02]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([03]));WARTOŚĆ([03]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([04]));WARTOŚĆ([04]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([05]));WARTOŚĆ([05]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([06]));WARTOŚĆ([06]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([07]));WARTOŚĆ([07]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([08]));WARTOŚĆ([08]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([09]));WARTOŚĆ([09]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([10]));WARTOŚĆ([10]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([11]));WARTOŚĆ([11]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([12]));WARTOŚĆ([12]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([13]));WARTOŚĆ([13]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([14]));WARTOŚĆ([14]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([15]));WARTOŚĆ([15]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([16]));WARTOŚĆ([16]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([17]));WARTOŚĆ([17]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([18]));WARTOŚĆ([18]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([19]));WARTOŚĆ([19]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([20]));WARTOŚĆ([20]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([21]));WARTOŚĆ([21]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([22]));WARTOŚĆ([22]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([23]));WARTOŚĆ([23]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([24]));WARTOŚĆ([24]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([25]));WARTOŚĆ([25]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([26]));WARTOŚĆ([26]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([27]));WARTOŚĆ([27]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([28]));WARTOŚĆ([28]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([29]));WARTOŚĆ([29]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([30]));WARTOŚĆ([30]);0)'
+            '+JEŻELI(CZY.LICZBA(WARTOŚĆ([31]));WARTOŚĆ([31]);0)'
+        )
+        
+        display_name_summ="Czasy Pracy"
+        internal_name_summ="summ_time_in_month"
+        
+        formula_O = (
+            '=WARTOŚĆ(JEŻELI([01]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([02]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([03]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([04]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([05]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([06]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([07]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([08]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([09]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([10]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([11]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([12]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([13]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([14]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([15]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([16]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([17]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([18]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([19]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([20]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([21]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([22]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([23]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([24]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([25]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([26]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([27]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([28]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([29]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([30]="O";1;0))'
+            '+WARTOŚĆ(JEŻELI([31]="O";1;0))'
+        )
+
+        formula_U = formula_O.replace('"O"', '"U"')
+        formula_W = formula_O.replace('"O"', '"W"')
+
+        site_name = "sbl_hr"
+        column_group = "_pracownik_ew"
+
+        d1 = self.create_sile_calculated_time(url_name=site_name, display_name="Suma O", internal_name="summ_o_days_in_month", column_group=column_group, formula=formula_O)
+        d2 = self.create_sile_calculated_time(url_name=site_name, display_name="Suma W", internal_name="summ_w_days_in_month", column_group=column_group, formula=formula_W)
+        d3 = self.create_sile_calculated_time(url_name=site_name, display_name="Suma U", internal_name="summ_u_days_in_month", column_group=column_group, formula=formula_U)
+
+        data.append(d1)
+        data.append(d2)
+        data.append(d3)
 
         return data
+
+    def create_sile_calculated_time(self, url_name: str = "contentTypeHub", display_name: str = "Suma", internal_name: str = "suma_", description: str = "default", column_group: str = "ew_pr", formula: str | None = None):
+        site_id = self.client.find_site_by_name(url_name).get("id")
+
+        new_field = self.client.add_site_column_calculated(
+            site_id=site_id,
+            display_name=display_name,
+            internal_name=internal_name,
+            description=description,
+            column_group=column_group,
+            formula=formula,
+            return_type="number"
+        )
+
+        return new_field
 
     def create_site_choice_fields_days(self, url_name: str = "contentTypeHub", description: str = "default", column_group: str = "ew_pr"):
         site_id = self.client.find_site_by_name(url_name).get("id")
@@ -43,54 +386,6 @@ class TestClientService:
             )
             new_fields.append(new_field)
         return new_fields
-
-    def create_sile_calculated_time(self, url_name: str = "contentTypeHub", description: str = "default", column_group: str = "ew_pr"):
-        site_id = self.client.find_site_by_name(url_name).get("id")
-        formula = (
-            "=IF(ISNUMBER(VALUE([01.MM])),VALUE([01.MM]),0)"
-            "+IF(ISNUMBER(VALUE([02.MM])),VALUE([02.MM]),0)"
-            "+IF(ISNUMBER(VALUE([03.MM])),VALUE([03.MM]),0)"
-            "+IF(ISNUMBER(VALUE([04.MM])),VALUE([04.MM]),0)"
-            "+IF(ISNUMBER(VALUE([05.MM])),VALUE([05.MM]),0)"
-            "+IF(ISNUMBER(VALUE([06.MM])),VALUE([06.MM]),0)"
-            "+IF(ISNUMBER(VALUE([07.MM])),VALUE([07.MM]),0)"
-            "+IF(ISNUMBER(VALUE([08.MM])),VALUE([08.MM]),0)"
-            "+IF(ISNUMBER(VALUE([09.MM])),VALUE([09.MM]),0)"
-            "+IF(ISNUMBER(VALUE([10.MM])),VALUE([10.MM]),0)"
-            "+IF(ISNUMBER(VALUE([11.MM])),VALUE([11.MM]),0)"
-            "+IF(ISNUMBER(VALUE([12.MM])),VALUE([12.MM]),0)"
-            "+IF(ISNUMBER(VALUE([13.MM])),VALUE([13.MM]),0)"
-            "+IF(ISNUMBER(VALUE([14.MM])),VALUE([14.MM]),0)"
-            "+IF(ISNUMBER(VALUE([15.MM])),VALUE([15.MM]),0)"
-            "+IF(ISNUMBER(VALUE([16.MM])),VALUE([16.MM]),0)"
-            "+IF(ISNUMBER(VALUE([17.MM])),VALUE([17.MM]),0)"
-            "+IF(ISNUMBER(VALUE([18.MM])),VALUE([18.MM]),0)"
-            "+IF(ISNUMBER(VALUE([19.MM])),VALUE([19.MM]),0)"
-            "+IF(ISNUMBER(VALUE([20.MM])),VALUE([20.MM]),0)"
-            "+IF(ISNUMBER(VALUE([21.MM])),VALUE([21.MM]),0)"
-            "+IF(ISNUMBER(VALUE([22.MM])),VALUE([22.MM]),0)"
-            "+IF(ISNUMBER(VALUE([23.MM])),VALUE([23.MM]),0)"
-            "+IF(ISNUMBER(VALUE([24.MM])),VALUE([24.MM]),0)"
-            "+IF(ISNUMBER(VALUE([25.MM])),VALUE([25.MM]),0)"
-            "+IF(ISNUMBER(VALUE([26.MM])),VALUE([26.MM]),0)"
-            "+IF(ISNUMBER(VALUE([27.MM])),VALUE([27.MM]),0)"
-            "+IF(ISNUMBER(VALUE([28.MM])),VALUE([28.MM]),0)"
-            "+IF(ISNUMBER(VALUE([29.MM])),VALUE([29.MM]),0)"
-            "+IF(ISNUMBER(VALUE([30.MM])),VALUE([30.MM]),0)"
-            "+IF(ISNUMBER(VALUE([31.MM])),VALUE([31.MM]),0)"
-        )
-
-        self.client.add_site_column_calculated(
-            site_id=site_id,
-            display_name="Czasy Pracy",
-            internal_name="SUMA_MM",
-            description=description,
-            column_group=column_group,
-            formula=formula,
-            return_type="number"
-        )
-
-
 
     def run_build_workers_info_with_drive_data(self):
         """
@@ -177,14 +472,12 @@ class TestClientService:
         sub_folders_df = drive_items_df[drive_items_df["depth"] == 1].copy() 
         result_df = TestWorkerDocumentsFolder(sub_folders_df).run()
 
-        site_id = self.client.find_site_by_name("aaa-inwest").get("id")
-        list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
+        site_id = self.client.find_site_by_name("sbl_hr").get("id")
+        list_id = "d19e3274-72ee-4360-a9d1-b12de2dc95b1"
         data = self.client.add_employees_to_list_test(site_id, list_id, result_df)
 
 
         return {"result": data, "count": len(data)}
-
-
 
     def run_forbuild_invoce_parser(self):
         import pandas as pd
@@ -291,11 +584,13 @@ class TestClientService:
         result_df = parser.run()
         result_df.drop(columns=["contentBytes", "message_id"], inplace=True, errors="ignore")
 
+        site_id = self.client.find_site_by_name("sbl_hr").get("id")
+        drive_id = self.client.find_drive_by_name("Faktury ForBuild").get("id")
+
         uploaded = self.client.upload_all_attachments(
-            site_id="sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
-            drive_id="b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W",
+            site_id=site_id,
+            drive_id=drive_id,
             messages_df=df,
-            folder_path="TestForBuild",
         )
 
         logger.info(f"ForBuild обработано: {len(result_df)} элементов, загружено {len(uploaded)} файлов.")
@@ -418,32 +713,62 @@ class AdminClientService:
         self.client = process_client
 
     def run_test(self):
+        lists = {}
         self.client.set_resource("sites")
         site_id = "sblgroupspzoo.sharepoint.com,abe86290-c4c0-4256-a3c9-022069d79349,fc03425a-0285-44fa-a905-13f634ce9a90"
         lists_data = {
-            "Firmy1": [
+            "Firmy": [
                 "SBL Group", "JDG Labazhevich", "JDG Vishneuski"
             ],
-            "Stanowiska1": [
+            "Stanowiska": [
                 "Murarz", "Magazynier", "Betoniarz-zbrojarz",
                 "Kierownik Budowy", "Cieśla", "Cieśla szalunkowy",
                 "Księgowy", "Monter izolacji budowlanych", "Pomocniczy pracownik budowlany",
                 "Prezes", "Sprzątaczka", "Technik budownictwa",
                 "Zbrojarz"
             ],
-            "Obywatelstwa1": [
+            "Obywatelstwa": [
                 "Polska", "Ukraina",
                 "Białoruś", "Gruzja",
                 "Turkmenistan", "Uzbekistan",
             ],
         }
-        # lists = self.client.create_reference_lists(site_id, lists_data)
+        lists_data_2 = {
+            "Ewidencja Inwestycji": [
+                "ARKOP WAŁBRZYCH",
+                "EBF",
+                "MURAPOL",
+                "Spravia Poznań",
+                "ALSTAL Poznań",
+                "ATAL Nowe Żerniki",
+                "CHEMABUDOWA",
+                "DomConstruction Braci Gierymskich",
+                "LEWANTE Strachowitska"
+            ],
+            "Ewidencja Miesiące": [
+                "Styczeń",
+                "Luty",
+                "Marzec",
+                "Kwiecień",
+                "Maj",
+                "Czerwiec",
+                "Lipiec",
+                "Sierpień",
+                "Wrzesień",
+                "Październik",
+                "Listopad",
+                "Grudzień"
+            ]
+        }
+        # lists = self.client.create_reference_lists(site_id, lists_data_2)
         data = {
             "Firmy": "4c22a1c2-7aea-4def-a8de-0c85a372ed2a",
             "Obywatelstwa": "e3101310-214d-4ef4-a4c8-5361ab6e0fb6",
-            "Stanowiska": "94b30e60-4ba0-487b-9c82-fc52ca6b27a3"
+            "Stanowiska": "94b30e60-4ba0-487b-9c82-fc52ca6b27a3",
+            "Ewidencja Inwestycji": "a3bda0c8-cb2d-4251-9de5-dc56bf1bbdc2",
+            "Ewidencja Miesiące": "8d02a7eb-563f-463d-8f97-9171bf05521f"
         }
 
-        site_id2 = "sblgroupspzoo.sharepoint.com,4d52b0e9-be85-4c14-826b-b8fdc5bd56a5,49a98243-aaf0-463e-b029-e4367c8df9a0"
-        lists = self.client.create_employees_list(site_id2, lists_data, "Pracownicy1")
+        # site_id2 = "sblgroupspzoo.sharepoint.com,4d52b0e9-be85-4c14-826b-b8fdc5bd56a5,49a98243-aaf0-463e-b029-e4367c8df9a0"
+        # lists = self.client.create_employees_list(site_id2, lists_data, "Pracownicy1")
         return lists
