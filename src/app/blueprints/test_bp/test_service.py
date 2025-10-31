@@ -63,17 +63,33 @@ class TestClientService:
                 for row in tables:
                     if len(row) >= 9 and re.match(r"^\d+$", str(row[0])):
                         try:
+                            index = (row[1] or "").strip()
+                            name = (row[2] or "").strip() if len(row) > 2 else ""
+
+                            # 🧠 Если index содержит перенос строки — делим по первой строке
+                            if not name and "\n" in index:
+                                parts = [p.strip() for p in index.split("\n") if p.strip()]
+                                if len(parts) >= 2:
+                                    index, name = parts[0], " ".join(parts[1:])
+
+                            # 🧠 Альтернатива: если всё же слиплось (без \n)
+                            elif not name and re.match(r"^[A-Z0-9\-_/]+[A-Z]", index):
+                                m = re.match(r"^([A-Z0-9\-_/]+)([A-ZĄĆĘŁŃÓŚŹŻ].+)$", index)
+                                if m:
+                                    index, name = m.groups()
+
                             items.append(ForBuildInvoiceItem(
                                 lp=row[0],
-                                index=row[1],
-                                name=row[2],
+                                index=index,
+                                name=name,
                                 quantity=row[4],
                                 unit_price=row[5],
                                 net_value=row[6],
                                 vat_rate=row[7],
                                 gross_value=row[9] if len(row) > 9 else None
                             ))
-                        except Exception:
+                        except Exception as e:
+                            logger.debug(f"⚠️ Ошибка при парсинге строки таблицы: {e}")
                             continue
 
                 return ForBuildInvoice(
@@ -111,9 +127,9 @@ class TestClientService:
 
         df = self.client.get_messages_with_attachments(
             user_id=f"{user_prefix}@sblgroup.pl",
-            year=2025,
-            month=10,
-            excluded_prefixes=ex_prefixes,
+            # year=2025,
+            # month=10,
+            # excluded_prefixes=ex_prefixes,
             sender=f_sender,
         )
 
