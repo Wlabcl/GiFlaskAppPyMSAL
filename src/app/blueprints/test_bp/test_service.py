@@ -17,6 +17,24 @@ class TestClientService:
         self.client = process_client
 
     def run_test_service(self):
+        site_name="sbl_hr"
+        # list_name="ForBuild"
+        data = self.client.find_site_by_name(site_name)
+        # list_id = self.client.find_list_by_name(site_id, list_name).get("id")
+        # results = self.client.get_list_columns(site_id, list_id)
+
+        site_id = data.get("id")
+        self.client.post(f"/sites/{site_id}/contentTypes", json={
+            "name": "CT_EwidencjaCzasuPracy",
+            "description": "Rejestracja godzin pracy",
+            "group": "ew_content",
+            "base": {"name": "Item", "id": "0x01"}
+        })
+
+        return data
+
+# ------------------
+    def add_forbuild_invoices_items_to_list(self):
         import pandas as pd
         from .models import ForBuildInvoiceItem, ForBuildInvoice
         import io, re, base64, pdfplumber
@@ -140,17 +158,7 @@ class TestClientService:
         results = self.save_invoices_to_library(
             invoices=result_df
         )
-
-        # site_name="sbl_hr"
-        # list_name="ForBuild"
-        # site_id = self.client.find_site_by_name(site_name).get("id")
-        # list_id = self.client.find_list_by_name(site_id, list_name).get("id")
-        # results = self.client.get_list_columns(site_id, list_id)
-
         return results
-
-
-
 
     def save_invoices_to_library(self, site_name="sbl_hr", list_name="ForBuild", invoices=None):
         if invoices is None or (hasattr(invoices, "empty") and invoices.empty):
@@ -232,13 +240,6 @@ class TestClientService:
 
         return str(value).strip()
 
-    @staticmethod
-    def _safe_float(v):
-        try:
-            return float(str(v).replace(",", "."))
-        except Exception:
-            return None
-
     def create_invoice_base_columns(self, site_name="sbl_hr", column_group="_invoice_meta"):
         site_id = self.client.find_site_by_name(site_name).get("id")
 
@@ -271,6 +272,7 @@ class TestClientService:
 
         logger.info("✅ Utworzono podstawowe kolumny faktur")
         return created
+# ------------------
 
 
     def run_ew_service(self):
@@ -402,6 +404,7 @@ class TestClientService:
             )
             new_fields.append(new_field)
         return new_fields
+
 
     def run_build_workers_info_with_drive_data(self):
         """
