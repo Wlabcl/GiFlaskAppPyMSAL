@@ -77,7 +77,7 @@ info.hr@SBLGroupSpzoo.onmicrosoft.com
 🔹 прикрепление ContentType →
 🔹 добавление тестовых записей
 
-# Практическa
+# Практическa (Пример)
 -Создай single-column индексы: Project, WorkDate, Worker, Month.
 -Если часто используешь фильтр Project + Month, добавь composite (Project, Month).
 -Для отчётов Power BI используй прямой коннектор к этому списку; делай в модели индексы и агрегации на стороне BI.
@@ -121,6 +121,7 @@ info.hr@SBLGroupSpzoo.onmicrosoft.com
 | **PaymentDueDate** *(если нужно)* | `=[WorkDate]+15`                                                 |
 | **PaymentStatus**                 | выбор: `"Oczekuje"`, `"W trakcie"`, `"Zapłacono"`, `"Opóźnione"` |
 
+# Архитектура учёта рабочего времени
 
 | Поле             | Пример              | Примечание                                    |
 | ---------------- | ------------------- | --------------------------------------------- |
