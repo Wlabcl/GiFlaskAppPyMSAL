@@ -156,7 +156,7 @@ Notes — Notes — Multiple lines of text — комментарии
 | **TimesheetSets** *(опц.)*      | Группы табелей / выгрузок | TimesheetId, Project, Month, Status, DataZamknięcia, Uwagi  |
 
 # Content Type
-1. CT_EwidencjaCzasuPracy (List: Ewidencja Czasu Pracy)
+# 1. CT_EwidencjaCzasuPracy (List: Ewidencja Czasu Pracy)
 | Группа     | Поле             | Тип                        | Примечание                         |
 | ---------- | ---------------- | -------------------------- | ---------------------------------- |
 | Podstawowe | Project          | Lookup(Inwestycje)         | Объект строительства               |
@@ -173,7 +173,7 @@ Notes — Notes — Multiple lines of text — комментарии
 | Dodatkowe  | WorkTypeCategory | Lookup(WorkTypeCategories) | категория                          |
 | Dodatkowe  | TimesheetId      | Lookup(TimesheetSets)      | идентификатор табеля               |
 
-2. CT_PracownikEW (List: Pracownicy EW)
+# 2. CT_PracownikEW (List: Pracownicy EW)
 | Поле            | Тип      | Примечание           |
 | --------------- | -------- | -------------------- |
 | Imię            | Text     |                      |
@@ -185,7 +185,7 @@ Notes — Notes — Multiple lines of text — комментарии
 | Status          | Choice   | aktywny / nieaktywny |
 | NIP/PESEL       | Text     |                      |
 
-3. CT_Inwestycja (List: Inwestycje)
+# 3. CT_Inwestycja (List: Inwestycje)
 | Поле             | Тип    | Примечание           |
 | ---------------- | ------ | -------------------- |
 | Nazwa            | Text   |                      |
@@ -195,21 +195,21 @@ Notes — Notes — Multiple lines of text — комментарии
 | Data zakończenia | Date   |                      |
 | Status           | Choice | aktywna / zakończona |
 
-4. CT_TypGodzin (List: Typy godzin)
+# 4. CT_TypGodzin (List: Typy godzin)
 | Поле  | Тип  | Примечание                                  |
 | ----- | ---- | ------------------------------------------- |
 | Kod   | Text | W, U, S, O                                  |
 | Opis  | Text | W – praca, U – urlop, S – choroba, O – inne |
 | Kolor | Text | можно использовать в PowerApps              |
 
-5. CT_WorkTypeCategory (List: )
+# 5. CT_WorkTypeCategory (List: )
 | Поле           | Тип    | Примечание                            |
 | -------------- | ------ | ------------------------------------- |
 | Nazwa          | Text   | np. "Montaż", "Zbrojenie", "Projekt"  |
 | CzyProduktywna | Yes/No | для отчётов                           |
 | Kolor          | Text   | для визуализаций Power BI / PowerApps |
 
-6. CT_TimesheetSet (List: )
+# 6. CT_TimesheetSet (List: )
 | Поле           | Тип                | Примечание                    |
 | -------------- | ------------------ | ----------------------------- |
 | TimesheetId    | Text               | уникальный ID (TS-2025-10-01) |
@@ -219,6 +219,7 @@ Notes — Notes — Multiple lines of text — комментарии
 | DataZamknięcia | Date               |                               |
 | Uwagi          | Multiple Lines     |                               |
 
+# Content Type Parent
 Item
  ├── CT_PracownikEW
  ├── CT_Inwestycja
