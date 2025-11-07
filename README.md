@@ -18,24 +18,25 @@ info.hr@SBLGroupSpzoo.onmicrosoft.com
     "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/sbl_hr"
   }
 
-# Ewidencja Czasu Pracy
+# List: Ewidencja Czasu Pracy (один список Ewidencja Czasu Pracy для всех проектов; ежедневные записи — одна запись = один работник + один день.)
 
-List: Ewidencja Czasu Pracy (один список Ewidencja Czasu Pracy для всех проектов; ежедневные записи — одна запись = один работник + один день.)
-
-Таблица полей (DisplayName — InternalName — Тип — Примечание)
-Проект — Project — Lookup (список Projects) — ссылка на объект/инвестицию
-Месяц — Month — Text (формат YYYY-MM) — для быстрых сводок и фильтров
-Дата — WorkDate — Date (dateOnly) — день записи (ключевой фильтр)
-Сотрудник — Worker — Person or Group (или Lookup на Pracownicy EW) — кто работал
-Тип часа — HourType — Choice (np. W, U, O, 2, ...) — тип дня/смены
-Часы — Hours — Number — количество часов за день
-Ставка — HourlyRate — Number (decimal) — ставка на момент записи (копия из прайс-листа)
-Kwota netto — NetAmount — Currency/Number — вычисляется/записывается (Hours * HourlyRate)
-VAT% — VatRate — Number — ставка НДС
-Kwota brutto — GrossAmount — Currency/Number — Net*(1+VAT/100) или рассчитывает Flow
-Источник — SourceFile — Text — имя / id PDF-прикрепления (опционально)
-Notes — Notes — Multiple lines of text — комментарии
-Доп. рекоменд.: WorkTypeCategory (projektowa/kontakt), TimesheetId (если нужен групповой id).
+# Таблица полей
+| DisplayName  | InternalName     | Тип                           | Примечание                                     |
+| ------------ | ---------------- | ----------------------------- | ---------------------------------------------- |
+| Проект       | Project          | Lookup (список Projects)      | ссылка на объект/инвестицию                    |
+| Месяц        | Month            | Text (формат YYYY-MM)         | для быстрых сводок и фильтров                  |
+| Дата         | WorkDate         | Date (dateOnly)               | день записи (ключевой фильтр)                  |
+| Сотрудник    | Worker           | Lookup (список Pracownicy EW) | кто работал                                    |
+| Тип часа     | HourType         | Choice (np. W, U, O, 2, ...)  | тип дня/смены                                  |
+| Часы         | Hours            | Number                        | количество часов за день                       |
+| Ставка       | HourlyRate       | Number (decimal)              | ставка на момент записи (копия из прайс-листа) |
+| Kwota netto  | NetAmount        | Currency/Number               | вычисляется/записывается (Hours * HourlyRate)  |
+| VAT%         | VatRate          | Number                        | ставка НДС                                     |
+| Kwota brutto | GrossAmount      | Currency/Number               | Net*(1+VAT/100) или рассчитывает Flow          |
+| Источник     | SourceFile       | Text                          | имя / id PDF-прикрепления (опционально)        |
+| Notes        | Notes            | Multiple lines of text        | комментарии                                    |
+|              | WorkTypeCategory | (projektowa/kontakt)          |                                                |
+|              | TimesheetId      | (если нужен групповой id)     |                                                |
 
 
 # Индексирование (Цель: оставаться в пределах List View Threshold (5000) и быстро выполнять фильтры.)
@@ -220,13 +221,14 @@ Notes — Notes — Multiple lines of text — комментарии
 | Uwagi          | Multiple Lines     |                               |
 
 # Content Type Parent
-Item
- ├── CT_PracownikEW
- ├── CT_Inwestycja
- ├── CT_TypGodzin
- ├── CT_WorkTypeCategory
- ├── CT_TimesheetSet
- └── CT_EwidencjaCzasuPracy
+| Parent | Content Type           |
+| ------ | ---------------------- |
+| Item   | CT_PracownikEW         |
+| Item   | CT_Inwestycja          |
+| Item   | CT_TypGodzin           |
+| Item   | CT_WorkTypeCategory    |
+| Item   | CT_TimesheetSet        |
+| Item   | CT_EwidencjaCzasuPracy |
 
 
 # Альтернатива по структуре хранения
