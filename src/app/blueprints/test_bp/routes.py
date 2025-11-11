@@ -56,7 +56,7 @@ class TestRoute(BaseRoute):
         return self._run_service("run_test_service")
     
     def test_admin(self):
-        return self._run_admin_service("run_test")
+        return self._run_admin_service("run")
     
 
     # ─────────────────────────────────────────────────────

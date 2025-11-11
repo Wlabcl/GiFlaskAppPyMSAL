@@ -500,22 +500,22 @@ class TestClient(GraphBaseClient):
             self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={"name": name, "text": {}})
 
         # Lookup поля
-        for field, ref in {
-            "Firma": lookup_refs["Firmy"],
-            "Stanowisko": lookup_refs["Stanowiska"],
-            "Obywatelstwo": lookup_refs["Obywatelstwa"],
-        }.items():
-            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
-                "name": field,
-                "lookup": {"listId": ref, "columnName": "Title"},
-            })
+        # for field, ref in {
+        #     "Firma": lookup_refs["Firmy"],
+        #     "Stanowisko": lookup_refs["Stanowiska"],
+        #     "Obywatelstwo": lookup_refs["Obywatelstwa"],
+        # }.items():
+        #     self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+        #         "name": field,
+        #         "lookup": {"listId": ref, "columnName": "Title"},
+        #     })
 
-        # Поле "Dokument" как текст (с гиперссылкой)
-        self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
-            "name": "Dokument",
-            "text": {"allowMultipleLines": False, "appendChangesToExistingText": False},
-            "displayName": "Dokument"
-        })
+        # # Поле "Dokument" как текст (с гиперссылкой)
+        # self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
+        #     "name": "Dokument",
+        #     "text": {"allowMultipleLines": False, "appendChangesToExistingText": False},
+        #     "displayName": "Dokument"
+        # })
 
         print("✅ Lista 'Pracownicy' została utworzona.")
         return list_id
@@ -536,7 +536,7 @@ class TestClient(GraphBaseClient):
                     "fields": {
                         "Title": f"{emp['surname']} {emp['given_name']}",
                         "Nazwisko": emp.get("surname"),
-                        "FirstName": emp.get("given_name"),
+                        "Imię": emp.get("given_name"),
                         "tmpF": emp.get("hr_department"),
                         # "Stanowisko": emp.get("job_title"),
                         # "Obywatelstwo": emp.get("department"),
@@ -730,98 +730,80 @@ class AdminClientSPO(GraphBaseClient):
         if not self._resource:
             raise ValueError("Resource not set. Use set_resource('sites').")
         return self._resource
-
-    def add_site_column_choice(
-        self,
-        site_id: str,
-        display_name: str,
-        internal_name: str,
-        description: str,
-        column_group: str,
-        choices: list[str],
-        default_value: str = None,
-    ):
-        """
-        Добавляет выпадающий список (Choice column) на сайт (site-level column).
-        Эквивалент добавления поля в Content Type Hub.
-
-        Args:
-            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
-            display_name (str): Отображаемое имя колонки в UI.
-            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
-            description (str): Описание поля.
-            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
-            choices (list[str]): Список допустимых значений.
-            default_value (str): Значение по умолчанию (если есть).
-        """
-
-        payload = {
-            "description": description,
-            "displayName": display_name,
-            "name": internal_name,
-            "columnGroup": column_group,
-            "required": False,
-            "hidden": False,
-            "enforceUniqueValues": False,
-            "choice": {
-                "allowTextEntry": False,
-                "choices": choices,
-                "displayAs": "dropDownMenu"
-            }
-        }
-
-        if default_value:
-            payload["defaultValue"] = {"value": default_value}
-
-        endpoint = f"/{self.resource()}/{site_id}/columns"
-        resp = self.post(endpoint, json=payload).json()
-        time.sleep(0.3)
-
-        logger.info(f"✅ Добавлено новое поле '{resp.get("displayName")}' ({resp.get("name")}) с ид '{resp.get("id")}'")
-        return resp
-
-    def add_site_column_calculated(
-        self,
-        site_id: str,
-        display_name: str,
-        internal_name: str,
-        description: str,
-        column_group: str,
-        formula: str,
-        return_type: str = "number",
-    ):
-        """
-        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
-
-        Args:
-            site_id (str): ID сайта
-            display_name (str): Отображаемое имя
-            internal_name (str): Внутреннее имя (без пробелов)
-            description (str): Описание поля
-            column_group (str): Группа
-            formula (str): Формула SharePoint (в синтаксисе Excel)
-            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
-        """
-
-        payload = {
-            "description": description,
-            "displayName": display_name,
-            "name": internal_name,
-            "columnGroup": column_group,
-            "calculated": {
-                "formula": formula,
-                "outputType": return_type,
-            }
-        }
-
-        endpoint = f"/{self.resource()}/{site_id}/columns"
-        resp = self.post(endpoint, json=payload).json()
-        time.sleep(0.3)
-
-        logger.info(f"✅ Добавлена вычисляемая колонка '{display_name}'")
-        return resp
-
 # --------------------------------
+# Вспомогательные внутренние методы
+
+    def find_site_by_name(self, url_name: str) -> dict:
+        url_name = url_name.strip().lower()
+        resp = self.get(f"/{self.resource()}/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
+
+        return resp
+
+    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
+        """Возвращает метаданные библиотеки документов (drive) по имени."""
+        drive_name = drive_name.strip().lower()
+        for drive in self._paginate(f"/{self.resource()}/{site_id}/drives"):
+            if drive.get("name", "").lower() == drive_name:
+                return drive
+        return None
+
+    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
+        """
+        Возвращает объект списка SharePoint по его имени.
+
+        Args:
+            site_id (str): Идентификатор сайта.
+            list_name (str): Отображаемое имя списка (displayName).
+
+        Returns:
+            dict: JSON-объект списка или {} если не найден.
+        """
+        lists = self.get_lists(site_id)
+
+        for lst in lists:
+            if lst.get("displayName", "").lower() == list_name.lower():
+                return lst
+        return {}
+
+    def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
+        """
+        Создаёт список SharePoint, если он ещё не существует.
+
+        Args:
+            site_id (str): ID сайта.
+            name (str): Имя списка (displayName).
+            description (str, optional): Описание. По умолчанию 'default'.
+            template (str, optional): Тип шаблона (genericList, documentLibrary и т.д.). По умолчанию 'genericList'.
+
+        Returns:
+            dict: Объект списка (существующий или созданный).
+        """
+        # Проверка существования списка
+        existing_list = self.find_list_by_name(site_id, name)
+        if existing_list:
+            logger.info(f"⚠️ Список '{name}' уже существует (id={existing_list.get('id')}).")
+            return existing_list
+
+        # Создание нового списка
+        payload = {
+            "displayName": name,
+            "description": description,
+            "list": {"template": template},
+            "contentTypesEnabled": True
+        }
+
+        response = self.post(f"/{self.resource()}/{site_id}/lists", json=payload)
+        if response.status_code in (200, 201):
+            logger.info(f"✅ Список '{name}' успешно создан.")
+            return response.json()
+
+        logger.error(f"❌ Ошибка при создании списка '{name}': {response.status_code} {response.text}")
+        return {}
+
+    def get_lists(self, site_id: str):
+        """Возвращает все списки на сайте."""
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
+
     def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
         for item in items:
             payload = {
@@ -832,19 +814,15 @@ class AdminClientSPO(GraphBaseClient):
             time.sleep(0.5)
         return {"status": "success", "added": len(items)}
 
-    def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
-        payload = {
-            "displayName": name,
-            "description": description,
-            "list": {"template": template},
-            "contentTypesEnabled": True
-        }
-        return self.post(f"/{self.resource()}/{site_id}/lists", json=payload).json()
 
-    def create_reference_lists(self, site_id: str, lists_data: dict[str, list[str]]):
+
+
+# --------------------------------
+
+    def create_reference_lists(self, site_id: str, lookup_lists_data: dict[str, list[str]]) -> dict:
         """Создаёт справочные списки и заполняет начальными данными."""
         created = {}
-        for name, values in lists_data.items():
+        for name, values in lookup_lists_data.items():
             lst = self.create_list(site_id, name, f"Lista {name.lower()}")
             time.sleep(0.5)
             self.add_list_items(site_id, lst["id"], [{"Title": v} for v in values])
@@ -853,54 +831,163 @@ class AdminClientSPO(GraphBaseClient):
             time.sleep(0.3)
         return created
 
-    def create_employees_list(
-            self,
-            site_id: str,
-            lookup_lists_data: dict[str, list[str]],
-            list_name: str,
-            list_description: str = "default"
-        ):
+    def create_employees_list(self, url_name: str, lookup_lists_data: dict[str, list[str]], list_name: str, text_columns: list = None, list_description: str = "default" ) -> dict:
         """Создаёт список 'Pracownicy' с полями текст, lookup и hyperlink."""
+
+        site_id = self.find_site_by_name(url_name=url_name).get("id")
         employees = self.create_list(site_id, list_name, list_description)
         time.sleep(0.5)
         list_id = employees["id"]
         lookup_refs = self.create_reference_lists(site_id, lookup_lists_data)
 
-        for name in ["Nazwisko", "Imię"]:
-            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns",
-                      json={
-                          "name": name.lower(),
-                          "displayName": name,
-                          "text": {}
-                          }
+        if text_columns:
+            for name in text_columns:
+                self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns",
+                        json={
+                            "name": name.lower(),
+                            "displayName": name,
+                            "text": {}
+                            }
+                )
+
+        for field_name, ref_id in lookup_refs.items():
+            self.post(
+                f"/{self.resource()}/{site_id}/lists/{list_id}/columns",
+                json={
+                    "name": field_name.lower(),
+                    "displayName": field_name,
+                    "lookup": {
+                        "listId": ref_id,
+                        "columnName": "Title",
+                        "allowMultipleValues": False
+                    }
+                }
             )
 
-        time.sleep(0.3)
-
-        for field, ref in {
-            "Firma": lookup_refs["Firmy"],
-            "Stanowisko": lookup_refs["Stanowiska"],
-            "Obywatelstwo": lookup_refs["Obywatelstwa"],
-        }.items():
-            self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
-                "name": field.lower(),
-                "displayName": field,
-                "lookup": {"listId": ref, "columnName": "Title", "allowMultipleValues": False},
-            })
-
-        time.sleep(0.3)
-        # TODO: not work!!
         self.post(f"/{self.resource()}/{site_id}/lists/{list_id}/columns", json={
-            "name": "Dokument",
+            "name": "DokumentPracownika",
             "hyperlinkOrPicture": {"isPicture": False},
-            "displayName": "Dokumenty"
+            "displayName": "DokumentyPracownika"
         })
 
         logger.info(f"Created list: {list_name} with id: {list_id}")
 
         lookup_refs[list_name] = list_id
-        return lookup_refs
+        return list_id
 
+    def explore_drive_items(self, url_name: str, drive_name: str, folder_path: str = "", max_depth: int = None, current_depth: int = 0, include: str = "all", site_web_url: str = None, ) -> pd.DataFrame:
+        """
+        Рекурсивно исследует библиотеку документов SharePoint (Drive)
+        и возвращает её содержимое в виде DataFrame, включая полный webUrl каждого элемента.
+
+        Args:
+            site_id (str): Идентификатор сайта SharePoint.
+            drive_id (str): Идентификатор библиотеки документов (drive).
+            folder_path (str, optional): Относительный путь внутри библиотеки.
+            max_depth (int, optional): Максимальная глубина обхода (0 — только текущая папка).
+            current_depth (int, internal): Текущая глубина рекурсии (служебный параметр).
+            include (str, optional): Что включать в результат:
+                - "all" (по умолчанию) — и файлы, и папки;
+                - "folders" — только папки;
+                - "files" — только файлы.
+            site_web_url (str, optional): Полный URL сайта (например, "https://sblgroupspzoo.sharepoint.com/sites/aaa-group").
+                Если не указан, будет получен автоматически по site_id.
+
+        Returns:
+            pandas.DataFrame: Таблица с элементами:
+                id, name, path (относительный путь),
+                fullUrl (полный webUrl),
+                type, childCount, depth.
+        """
+        site_id = self.find_site_by_name(url_name=url_name).get("id")
+        drive_id = self.find_drive_by_name(site_id=site_id, drive_name=drive_name).get("id")
+
+        items = []
+
+        if max_depth is not None and current_depth > max_depth:
+            return pd.DataFrame(items)
+
+        if site_web_url is None:
+            site_info = self.get(f"/{self.resource()}/{site_id}").json()
+            site_web_url = site_info.get("webUrl")
+
+        endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root"
+        endpoint += f":/{folder_path}:/children" if folder_path else "/children"
+
+        for item in self._paginate(endpoint):
+            name = item.get("name")
+            rel_path = f"{folder_path}/{name}" if folder_path else name
+            is_folder = "folder" in item
+            is_file = "file" in item or not is_folder
+
+            if include == "folders" and not is_folder:
+                continue
+            if include == "files" and not is_file:
+                continue
+
+            if "webUrl" in item:
+                full_url = item["webUrl"]
+            else:
+                encoded_path = quote(rel_path.strip("/"))
+                full_url = f"{site_web_url}/Shared%20Documents/{encoded_path}"
+
+            record = {
+                "id": item.get("id"),
+                "item_name": name,
+                "drive_path": rel_path,
+                "url_path": full_url,
+                "type": "folder" if is_folder else "file",
+                "childCount": self._safe_get(item, "folder", "childCount"),
+                "depth": current_depth,
+            }
+            items.append(record)
+
+            if is_folder:
+                sub_items_df = self.explore_drive_items(
+                    url_name=url_name,
+                    drive_name=drive_name,
+                    folder_path=rel_path,
+                    max_depth=max_depth,
+                    current_depth=current_depth + 1,
+                    include=include,
+                    site_web_url=site_web_url,
+                )
+                items.extend(sub_items_df.to_dict("records"))
+
+        return pd.DataFrame(items)
+
+    def add_users_to_hr_list(self, url_name: str, list_id: str, employees: list[dict]) -> list[dict]:
+        """
+        Добавляет элементы (сотрудников) в список SharePoint "Pracownicy".
+
+        Args:
+            site_id (str): ID сайта SharePoint.
+            list_id (str): ID списка.
+            employees (list[dict]): список данных сотрудников.
+        """
+        site_id = self.find_site_by_name(url_name=url_name).get("id")
+        added = []
+        for emp in employees:
+            try:
+                item_payload = {
+                    "fields": {
+                        "Title": f"{emp['surname']} {emp['given_name']}",
+                        "Nazwisko": emp.get("surname"),
+                        "FirstName": emp.get("given_name"),
+                        "tmpfirma": emp.get("hr_department"),
+                        "tmpurl": f"{emp.get('hr_documents_url')}",
+                    }
+                }
+
+                endpoint = f"/sites/{site_id}/lists/{list_id}/items"
+                response = self.post(endpoint, json=item_payload).json()
+                added.append(response)
+
+            except Exception as e:
+                logger.error(f"❌ Ошибка при добавлении {emp['display_name']}: {e}")
+
+        logger.info(f"✅ Добавлено {len(added)} сотрудников в список.")
+        return added
 
 
 
