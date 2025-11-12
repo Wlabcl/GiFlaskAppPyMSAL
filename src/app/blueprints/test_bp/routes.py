@@ -52,13 +52,12 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(str(e))
 
-    def test(self):
-        return self._run_service("run_test_service")
+    def run_test(self):
+        return self._run_service("run")
     
-    def test_admin(self):
+    def run_admin(self):
         return self._run_admin_service("run")
     
-
     # ─────────────────────────────────────────────────────
     # Маршруты используют единый метод
     # ─────────────────────────────────────────────────────
@@ -87,13 +86,13 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(e)
 
-@test_bp.route("/<client_name>", methods=["GET"])
+@test_bp.route("/test/<client_name>", methods=["GET"])
 def test_route(client_name):
-    return TestRoute(client_name).test()
+    return TestRoute(client_name).run_test()
 
-@test_bp.route("/admintest/<client_name>", methods=["GET"])
-def admin_test_rout(client_name):
-    return TestRoute(client_name).test_admin()
+@test_bp.route("/admin/<client_name>", methods=["GET"])
+def admin_rout(client_name):
+    return TestRoute(client_name).run_admin()
 
 
 

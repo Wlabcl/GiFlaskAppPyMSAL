@@ -10,6 +10,99 @@ from app.logs.logger import log_methods, logger
 from .base_client import GraphBaseClient
 
 
+# @dataclass
+# class MessageAttachment:
+#     client: object
+#     user_id: str
+#     message_id: str
+#     attachment_id: str
+#     name: str
+#     contentType: str
+#     size: int
+#     _contentBytes: Optional[str] = field(default=None, init=False, repr=False)
+
+#     @property
+#     def contentBytes(self) -> Optional[str]:
+#         """Ленивая загрузка контента вложения."""
+#         if self._contentBytes is None:
+#             url = f"/users/{self.user_id}/messages/{self.message_id}/attachments/{self.attachment_id}"
+#             self._contentBytes = self.client.get(url).json().get("contentBytes")
+#         return self._contentBytes
+
+#     def to_dict(self) -> dict:
+#         return {
+#             "attachment_name": self.name,
+#             "contentType": self.contentType,
+#             "size": self.size,
+#             "contentBytes": self.contentBytes
+#         }
+
+# @dataclass
+# class Message:
+#     client: object
+#     user_id: str
+#     message_id: str
+#     subject: str
+#     sender: str
+#     receivedDateTime: str
+#     attachments: List[MessageAttachment] = field(default_factory=list)
+
+#     def to_dict(self) -> list[dict]:
+#         rows = []
+#         if not self.attachments:
+#             rows.append({
+#                 "message_id": self.message_id,
+#                 "subject": self.subject,
+#                 "sender": self.sender,
+#                 "receivedDateTime": self.receivedDateTime,
+#                 "attachment_name": None,
+#                 "contentType": None,
+#                 "size": None,
+#                 "contentBytes": None,
+#             })
+#         else:
+#             for att in self.attachments:
+#                 rows.append({
+#                     "message_id": self.message_id,
+#                     "subject": self.subject,
+#                     "sender": self.sender,
+#                     "receivedDateTime": self.receivedDateTime,
+#                     **att.to_dict(),
+#                 })
+#         return rows
+
+# def messages_to_dataframe(messages: List[Message]) -> pd.DataFrame:
+#     all_rows = []
+#     for msg in messages:
+#         all_rows.extend(msg.to_dict())
+#     return pd.DataFrame(all_rows)
+
+
+
+@dataclass
+class MessageBody:
+    client: object
+    user_id: str
+    message_id: str
+    contentType: Optional[str] = field(default=None)
+    _content: Optional[str] = field(default=None, init=False, repr=False)
+
+    @property
+    def content(self) -> Optional[str]:
+        """Ленивая загрузка содержимого письма."""
+        if self._content is None:
+            url = f"/users/{self.user_id}/messages/{self.message_id}?$select=body"
+            data = self.client.get(url).json().get("body", {})
+            self.contentType = data.get("contentType")
+            self._content = data.get("content")
+        return self._content
+
+    def to_dict(self) -> dict:
+        return {
+            "body_contentType": self.contentType,
+            "body_content": self.content
+        }
+
 @dataclass
 class MessageAttachment:
     client: object
@@ -46,11 +139,48 @@ class Message:
     sender: str
     receivedDateTime: str
     attachments: List[MessageAttachment] = field(default_factory=list)
-    invoice_number: Optional[str] = None
-    invoice_date: Optional[str] = None
-    invoice_value: Optional[str] = None
+    body: Optional[object] = field(default=None, init=False, repr=False)
+
+    @property
+    def get_body(self):
+        if self.body is None:
+            self.body = MessageBody(client=self.client, user_id=self.user_id, message_id=self.message_id)
+        return self.body
+
+    @property
+    def get_attr(self):
+        pass
 
     def to_dict(self) -> list[dict]:
+        """Сообщение с телом и вложениями."""
+        rows = []
+        body_data = self.get_body.to_dict()
+        if not self.attachments:
+            rows.append({
+                "message_id": self.message_id,
+                "subject": self.subject,
+                "sender": self.sender,
+                "receivedDateTime": self.receivedDateTime,
+                **body_data,
+                "attachment_name": None,
+                "contentType": None,
+                "size": None,
+                "contentBytes": None,
+            })
+        else:
+            for att in self.attachments:
+                rows.append({
+                    "message_id": self.message_id,
+                    "subject": self.subject,
+                    "sender": self.sender,
+                    "receivedDateTime": self.receivedDateTime,
+                    **body_data,
+                    **att.to_dict(),
+                })
+        return rows
+
+    def to_dict_without_body(self) -> list[dict]:
+        """Сообщение без тела (только метаданные и вложения)."""
         rows = []
         if not self.attachments:
             rows.append({
@@ -62,9 +192,6 @@ class Message:
                 "contentType": None,
                 "size": None,
                 "contentBytes": None,
-                "invoice_number": self.invoice_number,
-                "invoice_date": self.invoice_date,
-                "invoice_value": self.invoice_value
             })
         else:
             for att in self.attachments:
@@ -74,17 +201,14 @@ class Message:
                     "sender": self.sender,
                     "receivedDateTime": self.receivedDateTime,
                     **att.to_dict(),
-                    "invoice_number": self.invoice_number,
-                    "invoice_date": self.invoice_date,
-                    "invoice_value": self.invoice_value
                 })
         return rows
 
-def messages_to_dataframe(messages: List[Message]) -> pd.DataFrame:
-    all_rows = []
+def messages_to_dataframe(messages: List[Message], with_body: bool = True) -> pd.DataFrame:
+    rows = []
     for msg in messages:
-        all_rows.extend(msg.to_dict())
-    return pd.DataFrame(all_rows)
+        rows.extend(msg.to_dict() if with_body else msg.to_dict_without_body())
+    return pd.DataFrame(rows)
 
 
 
@@ -110,15 +234,7 @@ class TestClient(GraphBaseClient):
     # 🔹 ForBuild
     # ─────────────────────────────────────────────────────
 
-    def get_messages_with_attachments(
-        self,
-        user_id: str,
-        year: int = None,
-        month: int = None,
-        excluded_prefixes: tuple = (),
-        sender: str = None,
-        file_extension: str = None,
-    ) -> pd.DataFrame:
+    def get_messages_with_attachments(self, user_id: str, year: int = None, month: int = None, excluded_prefixes: tuple = (), sender: str = None, file_extension: str = None) -> pd.DataFrame:
         """Выборка писем с вложениями и преобразование в DataFrame."""
 
         self.set_resource("users")
@@ -139,7 +255,7 @@ class TestClient(GraphBaseClient):
             f"$filter={filter_query}"
             f"&$select=id,subject,receivedDateTime,sender,hasAttachments"
             f"&$expand=attachments($select=id,name,contentType,size,isInline,lastModifiedDateTime)"
-            f"&$top=999"
+            f"&$top=70"
         )
 
         messages_list = []
@@ -173,10 +289,6 @@ class TestClient(GraphBaseClient):
                     )
                 )
 
-            invoice_number = invoice_date = invoice_value = None
-            if attachments_list and all(att.name.startswith("F") for att in attachments_list):
-                invoice_number = invoice_date = invoice_value = "to_parse"
-
             messages_list.append(
                 Message(
                     client=self,
@@ -186,13 +298,10 @@ class TestClient(GraphBaseClient):
                     sender=sender_addr,
                     receivedDateTime=date,
                     attachments=attachments_list,
-                    invoice_number=invoice_number,
-                    invoice_date=invoice_date,
-                    invoice_value=invoice_value,
                 )
             )
 
-        return messages_to_dataframe(messages_list)
+        return messages_to_dataframe(messages_list, with_body=False)
 
     def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
         """Загружает одно вложение в SharePoint."""
@@ -478,6 +587,7 @@ class TestClient(GraphBaseClient):
     # ─────────────────────────────────────────────────────
     # 🔹 Создание справочных списков для списка Pracownicy
     # ─────────────────────────────────────────────────────
+
     def create_reference_lists(self, site_id: str, lists_data: list[dict]):
         """Создаёт справочные списки и заполняет начальными данными."""
         created = {}
@@ -487,9 +597,11 @@ class TestClient(GraphBaseClient):
             created[name] = lst["id"]
             logger.info(f"Createl list: {name} with id: {lst["id"]}")
         return created
+
     # ─────────────────────────────────────────────────────
     # 🔹 Создание списка Pracownicy 
     # ─────────────────────────────────────────────────────
+
     def create_employees_list(self, site_id: str, lookup_refs: dict):
         """Создаёт список 'Pracownicy' с полями текст, lookup и hyperlink."""
         employees = self.create_list(site_id, "Pracownicy", "Lista pracowników")
@@ -720,7 +832,7 @@ class AdminClientSPO(GraphBaseClient):
         self._resource = None
 
     def set_resource(self, name: str):
-        allowed = {"sites"}
+        allowed = {"users", "sites"}
         if name not in allowed:
             raise ValueError(f"Unknown resource: {name}")
         self._resource = name
@@ -814,6 +926,82 @@ class AdminClientSPO(GraphBaseClient):
             time.sleep(0.5)
         return {"status": "success", "added": len(items)}
 
+# --------------------------------
+    def get_messages_with_attachments(
+        self,
+        user_id: str,
+        year: int = None,
+        month: int = None,
+        excluded_prefixes: tuple = (),
+        sender: str = None,
+        file_extension: str = None
+    ) -> list[Message]:
+        """Выборка писем с вложениями и телом сообщения."""
+
+        base_filter = ["hasAttachments eq true"]
+
+        if year and month:
+            start = datetime(year, month, 1).isoformat() + "Z"
+            end = datetime(year + (month == 12), (month % 12) + 1, 1).isoformat() + "Z"
+            base_filter.append(f"receivedDateTime ge {start} and receivedDateTime lt {end}")
+
+        if sender:
+            base_filter.append(f"sender/emailAddress/address eq '{sender}'")
+
+        filter_query = " and ".join(base_filter)
+        url = (
+            f"/{self.resource()}/{user_id}/messages?"
+            f"$filter={filter_query}"
+            f"&$select=id,subject,receivedDateTime,sender,hasAttachments"
+            f"&$expand=attachments($select=id,name,contentType,size,isInline,lastModifiedDateTime)"
+            f"&$top=70"
+        )
+
+        messages_list = []
+        for msg in self._paginate(url):
+            msg_id = msg.get("id")
+            subject = msg.get("subject", "")
+            date = msg.get("receivedDateTime")
+            sender_addr = self._safe_get(msg, "sender", "emailAddress", "address", default="")
+            attachments = msg.get("attachments", [])
+
+            attachments_list = []
+            for a in attachments:
+                if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
+                    continue
+
+                name = a.get("name", "").strip()
+                if file_extension and not name.lower().endswith(file_extension.lower()):
+                    continue
+                if name.lower().startswith(excluded_prefixes):
+                    continue
+
+                attachments_list.append(
+                    MessageAttachment(
+                        client=self,
+                        user_id=user_id,
+                        message_id=msg_id,
+                        attachment_id=a.get("id"),
+                        name=name,
+                        contentType=a.get("contentType"),
+                        size=a.get("size"),
+                    )
+                )
+
+            message = Message(
+                client=self,
+                user_id=user_id,
+                message_id=msg_id,
+                subject=subject,
+                sender=sender_addr,
+                receivedDateTime=date,
+                attachments=attachments_list,
+            )
+            message.body = MessageBody(self, user_id, msg_id)
+
+            messages_list.append(message)
+
+        return messages_list
 
 
 

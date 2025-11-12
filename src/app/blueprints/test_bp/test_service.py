@@ -18,24 +18,9 @@ class TestClientService:
         """
         self.client = process_client
 
-    def run_test_service(self):
-        site_name="hr"
-        list_name="Pracownicy HR"
-        data = self.client.find_site_by_name(site_name)
-        site_id = data.get("id")
-        list_id = self.client.find_list_by_name(site_id, list_name).get("id")
-        data = self.client.get_list_columns(site_id, list_id)
-        # results = self.client.get_list_columns(site_id, list_id)
+    def run(self):
 
-
-        # self.client.post(f"/sites/{site_id}/contentTypes", json={
-
-        #     "name": "CT_EwidencjaCzasuPracy",
-        #     "description": "Rejestracja godzin pracy",
-        #     "group": "ew_content",
-        #     "base": {"name": "Item", "id": "0x01"}
-        # })
-
+        data = {}
         return data
 
 # ------------------
@@ -759,6 +744,29 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
+        from app.my_clients.test_client import messages_to_dataframe
+
+        # self.client.set_resource("sites")
+        self.client.set_resource("users")
+
+        user_prefix = "v.pivavarchyk"
+        year =2025
+        month = 11
+        ex_prefixes = ""
+        f_sender = "powiadomienia@allegro.pl"
+
+        messages_list = self.client.get_messages_with_attachments(
+            user_id=f"{user_prefix}@sblgroup.pl",
+            year=year,
+            month=month,
+            excluded_prefixes=ex_prefixes,
+            sender=f_sender,
+        )
+
+        
+        return len(messages_list)
+
+    def run_build_workers_lists(self):
         self.client.set_resource("sites")
 
         name_url = "hr"
