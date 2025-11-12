@@ -1,4 +1,3 @@
-from sqlite3 import Time
 import pandas as pd
 from app.logs.logger import log_methods, logger
 from app.my_clients import TestClient, AdminClientSPO
@@ -732,10 +731,48 @@ class TestClientService:
 
 
 
+
+import re
+from bs4 import BeautifulSoup
+
+polish_months = {
+        "stycznia": 1,
+        "lutego": 2,
+        "marca": 3,
+        "kwietnia": 4,
+        "maja": 5,
+        "czerwca": 6,
+        "lipca": 7,
+        "sierpnia": 8,
+        "września": 9,
+        "października": 10,
+        "listopada": 11,
+        "grudnia": 12
+    }
+
+def get_order_columns(raw_html: str) -> pd.DataFrame:
+    soup = BeautifulSoup(raw_html, 'html.parser')
+
+    link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
+    text = soup.get_text()
+
+    if text:
+        match = re.search(r"z dnia\s+(\d{1,2}\s\w+\s\d{4})NUMER", text)
+        if match:
+            date = match.group(1)
+            day, month_str, year = date.split()
+            month = polish_months[month_str]
+            date_obj = datetime.date(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
+    if link:
+        allegro_order_link = link['href']
+        match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", allegro_order_link)
+        if match:
+            allegro_order_id = match.group(1)
+    
+    return allegro_order_id, allegro_order_link, date_obj
+
 @log_methods
 class AdminClientService:
-    """Единый сервис: """
-
     def __init__(self, process_client: AdminClientSPO):
         """
         Args:
@@ -751,7 +788,7 @@ class AdminClientService:
 
         user_prefix = "v.pivavarchyk"
         year =2025
-        month = 11
+        month = 10
         ex_prefixes = ""
         f_sender = "powiadomienia@allegro.pl"
 
@@ -763,7 +800,16 @@ class AdminClientService:
             sender=f_sender,
         )
 
-        
+        for msg in messages_list:
+            if msg.subject.startswith("Tw"):
+                body_content = msg.body.content
+                order_columns = get_order_columns(body_content)
+                print(order_columns)
+            elif msg.subject.endswith("z Allegro Pay Business"):
+                print(msg.subject)
+            else:
+                print("---")
+
         return len(messages_list)
 
     def run_build_workers_lists(self):
