@@ -894,30 +894,40 @@ class AdminClientSPO(GraphBaseClient):
             subject = msg.get("subject", "")
             date = msg.get("receivedDateTime")
             sender_addr = self._safe_get(msg, "sender", "emailAddress", "address", default="")
-            attachments = msg.get("attachments", [])
 
             attachments_list = []
-            for a in attachments:
-                if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
-                    continue
+            if msg.get("hasAttachments"):
+                # <<< ВАЖНО: загружаем вложения отдельным вызовом
+                attach_url = f"/users/{user_id}/messages/{msg_id}/attachments"
+                attach_resp = self.get(attach_url).json().get("value", [])
+                for a in attach_resp:
+                    if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
+                        logger.debug(f"odata.type: {a.get("@odata.type")}")
+                        continue
+                    name = a.get("name", "").strip()
+                    if file_extension and not name.lower().endswith(file_extension.lower()):
+                        logger.debug(f"file_extension: {file_extension}")
+                        continue
+                    if name.lower().startswith(excluded_prefixes):
+                        logger.debug(f"excluded_prefixes {excluded_prefixes}")
+                        continue
 
-                name = a.get("name", "").strip()
-                if file_extension and not name.lower().endswith(file_extension.lower()):
-                    continue
-                if name.lower().startswith(excluded_prefixes):
-                    continue
-
-                attachments_list.append(
-                    MessageAttachment(
-                        client=self,
-                        user_id=user_id,
-                        message_id=msg_id,
-                        attachment_id=a.get("id"),
-                        name=name,
-                        contentType=a.get("contentType"),
-                        size=a.get("size"),
+                    attachments_list.append(
+                        MessageAttachment(
+                            client=self,
+                            user_id=user_id,
+                            message_id=msg_id,
+                            attachment_id=a.get("id"),
+                            name=name,
+                            contentType=a.get("contentType"),
+                            size=a.get("size"),
+                        )
                     )
-                )
+                logger.debug("get_messages_with_attachments: added attachments")
+            else:
+                logger.debug("get_messages_with_attachments: not attachments")
+
+            logger.debug(len(attachments_list))
 
             message = Message(
                 client=self,
@@ -929,25 +939,32 @@ class AdminClientSPO(GraphBaseClient):
                 attachments=attachments_list,
             )
             message.body = MessageBody(self, user_id, msg_id)
-
             messages_list.append(message)
 
         return messages_list
 
     def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
-        """Загружает одно вложение в SharePoint."""
+        """Загружает вложение в SharePoint, если его ещё нет."""
         self.set_resource("sites")
 
         content = base64.b64decode(attachment.contentBytes)
         filename = attachment.name
         folder_path = folder_path.strip("/") if folder_path else ""
-        endpoint = (
-            f"/{self.resource()}/{site_id}/drives/{drive_id}/root:/{folder_path}/{filename}:/content"
-            if folder_path
-            else f"/sites/{site_id}/drives/{drive_id}/root:/{filename}:/content"
-        )
+        base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
+        file_path = f"{base_endpoint}/{filename}"
 
-        return self.upload_file(endpoint, content, content_type=attachment.contentType)
+        check_endpoint = f"{file_path}"
+        try:
+            resp = self.get(f"{check_endpoint}")
+            if resp.status_code == 200:
+                print("200")
+                return {"status": "exists", "message": f"Файл '{filename}' уже существует."}
+        except RuntimeError:
+            # Ошибка 404 означает, что файл отсутствует — продолжаем загрузку
+            pass
+
+        upload_endpoint = f"{file_path}:/content"
+        return self.upload_file(upload_endpoint, content, content_type=attachment.contentType)
 
     def upload_all_attachments(self, site_id: str, drive_id: str, messages_df: pd.DataFrame, folder_path: str = ""):
         """Массовая загрузка вложений в SharePoint."""
