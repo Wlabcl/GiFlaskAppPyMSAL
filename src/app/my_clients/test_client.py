@@ -1003,6 +1003,54 @@ class AdminClientSPO(GraphBaseClient):
 
         return messages_list
 
+    def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
+        """Загружает одно вложение в SharePoint."""
+        self.set_resource("sites")
+
+        content = base64.b64decode(attachment.contentBytes)
+        filename = attachment.name
+        folder_path = folder_path.strip("/") if folder_path else ""
+        endpoint = (
+            f"/{self.resource()}/{site_id}/drives/{drive_id}/root:/{folder_path}/{filename}:/content"
+            if folder_path
+            else f"/sites/{site_id}/drives/{drive_id}/root:/{filename}:/content"
+        )
+
+        return self.upload_file(endpoint, content, content_type=attachment.contentType)
+
+    def upload_all_attachments(self, site_id: str, drive_id: str, messages_df: pd.DataFrame, folder_path: str = ""):
+        """Массовая загрузка вложений в SharePoint."""
+        uploaded = []
+        for _, row in messages_df.iterrows():
+            if not row.get("contentBytes"):
+                continue
+
+            attachment = MessageAttachment(
+                client=self,
+                user_id=row.get("message_id", ""),
+                message_id=row.get("message_id", ""),
+                attachment_id=None,
+                name=row["attachment_name"],
+                contentType=row["contentType"],
+                size=row["size"],
+            )
+            attachment._contentBytes = row["contentBytes"]
+
+            try:
+                info = self.upload_attachment_to_sharepoint(site_id, drive_id, attachment, folder_path)
+                uploaded.append({
+                    "name": row["attachment_name"],
+                    "status": "uploaded",
+                    "url": info.get("webUrl", "")
+                })
+            except Exception as e:
+                uploaded.append({
+                    "name": row["attachment_name"],
+                    "status": "error",
+                    "error": str(e)
+                })
+        return pd.DataFrame(uploaded)
+
 
 
 # --------------------------------
