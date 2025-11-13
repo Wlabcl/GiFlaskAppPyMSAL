@@ -783,6 +783,30 @@ class AdminClientSPO(GraphBaseClient):
 
         return resp
 
+    def find_site_field_by_name(self, site_id: str, internal_name: str) -> dict:
+        """
+        Ищет поле (column) списка SharePoint по имени.
+
+        Args:
+            site_id (str): ID сайта.
+            list_id (str): ID списка.
+            field_name (str): Отображаемое имя или внутреннее имя поля.
+
+        Returns:
+            dict: JSON-объект поля или {} если ничего не найдено.
+        """
+        internal_name = internal_name.strip().lower()
+
+        columns = self.get_all(f"/{self.resource()}/{site_id}/columns")
+
+        for col in columns:
+            internal = col.get("name", "").lower()
+
+            if internal_name == internal:
+                return col
+
+        return {}
+
     def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
         """Возвращает метаданные библиотеки документов (drive) по имени."""
         drive_name = drive_name.strip().lower()
@@ -958,6 +982,43 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан столбец даты: {resp}")
         return resp
+# Основные методы
+    def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+        """
+        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
+
+        Args:
+            columns (list[tuple]): (displayName, internalName, fieldType, description)
+            site_id (str)
+            column_group (str)
+
+        Returns:
+            list[dict]: созданные или найденные ранее колонки
+        """
+        type_map = {
+            "text": self.create_site_column_text,
+            "number": self.create_site_column_number,
+            "dateTime": self.create_site_column_datetime,
+        }
+
+        created = []
+
+        for display, internal, ftype, desc, column_group in columns:
+            existing = self.find_site_field_by_name(site_id, internal)
+            if existing:
+                logger.info(f"Field already exists: {internal}")
+                created.append(existing)
+                continue
+
+            creator = type_map.get(ftype)
+            if not creator:
+                raise ValueError(f"Unsupported field type: {ftype}")
+
+            column = creator(site_id, display, internal, desc, column_group)
+            created.append(column)
+
+        logger.info("count: %s, %s", len(created), created)
+        return created
 
 # --------------------------------
 # Получить иформацию
@@ -1065,7 +1126,7 @@ class AdminClientSPO(GraphBaseClient):
         content = base64.b64decode(attachment.contentBytes)
 
         folder_path = folder_path.strip("/") if folder_path else ""
-        base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
+        base_endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
         file_path = f"{base_endpoint}/{filename}"
 
         check_endpoint = f"{file_path}"
