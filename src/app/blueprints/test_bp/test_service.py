@@ -18,9 +18,21 @@ class TestClientService:
         self.client = process_client
 
     def run(self):
+        site_id = self.client.find_site_by_name("sbl_hr").get("id")
+        list_id = self.client.find_list_by_name(site_id, "Faktury ForBuild").get("id")
+        items = None
+        # Получаем элементы списка
+        endpoint = f"/sites/{site_id}/lists/{list_id}/items"
+        resp = self.client.get(endpoint)
 
-        data = {}
-        return data
+        if resp.status_code == 200:
+            items = resp.json().get("value", [])  # список элементов
+            print(f"Найдено {len(items)} элементов")
+        else:
+            print(f"Ошибка: {resp.status_code}")
+
+        data = self.client.get_lists(site_id)
+        return items
 
 # ------------------
     def add_forbuild_invoices_items_to_list(self):
@@ -781,46 +793,36 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
-        from app.my_clients.test_client import messages_to_dataframe
-
-        # self.client.set_resource("sites")
+        self.client.set_resource("sites")
+        site_id = self.client.find_site_by_name("sbl_hr").get("id")
+        drive_id = self.client.find_drive_by_name(site_id, "Faktury ForBuild").get("id")
+        list_id = self.client.find_list_by_name(site_id, "Faktury ForBuild").get("id")
+        
         self.client.set_resource("users")
-
         user = "v.pivavarchyk@sblgroup.pl"
         year =2025
         month = 11
-        ex_prefixes = ""
         f_sender = "powiadomienia@allegro.pl"
 
         messages_list = self.client.get_messages_with_attachments(
             user_id=user,
             year=year,
             month=month,
-            excluded_prefixes=ex_prefixes,
             sender=f_sender,
         )
 
         for msg in messages_list:
             if msg.subject.startswith("Tw"):
-                a = msg.to_dict_without_body
-                print(a)
-                break
-                # for attachment in msg.attachments:
-                #     self.upload_attachment_to_sharepoint(
-                #         site_id=site_id,
-                #         drive_id=drive_id,
-                #         attachment=attachment,
-                #     )
-
+                for attachment in msg.attachments:
+                    resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
+                    file_id = resp.get("id")
+                    print(file_id)
+                    break
+            break
                 # body_content = msg.body.content
                 # order_columns = get_order_columns(body_content)
-                # print(order_columns)
-            # elif msg.subject.endswith("z Allegro Pay Business"):
-            #     print("---")
-            # else:
-            #     print("---")
 
-        return len(messages_list)
+        return {}
 
     def run_build_workers_lists(self):
         self.client.set_resource("sites")
