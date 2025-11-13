@@ -774,9 +774,9 @@ class AdminClientSPO(GraphBaseClient):
         if not self._resource:
             raise ValueError("Resource not set. Use set_resource('sites').")
         return self._resource
-# --------------------------------
-# Вспомогательные внутренние методы
 
+# --------------------------------
+# Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
         url_name = url_name.strip().lower()
         resp = self.get(f"/{self.resource()}/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
@@ -809,6 +809,8 @@ class AdminClientSPO(GraphBaseClient):
                 return lst
         return {}
 
+# --------------------------------
+# Создание
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
         Создаёт список SharePoint, если он ещё не существует.
@@ -836,18 +838,138 @@ class AdminClientSPO(GraphBaseClient):
             "contentTypesEnabled": True
         }
 
-        response = self.post(f"/{self.resource()}/{site_id}/lists", json=payload)
-        if response.status_code in (200, 201):
-            logger.info(f"✅ Список '{name}' успешно создан.")
-            return response.json()
+        resp = self.post(f"/{self.resource()}/{site_id}/lists", json=payload)
+        if resp.status_code in (200, 201):
+            time.sleep(0.3)
+            logger.info(f"Создан текстовый столбец: {resp}")
+            return resp.json()
 
-        logger.error(f"❌ Ошибка при создании списка '{name}': {response.status_code} {response.text}")
+        logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
 
+    def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
+        """
+        Добавляет выпадающий список (Choice column) на сайт (site-level column).
+        Эквивалент добавления поля в Content Type Hub.
+
+        Args:
+            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
+            display_name (str): Отображаемое имя колонки в UI.
+            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
+            description (str): Описание поля.
+            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
+            choices (list[str]): Список допустимых значений.
+            default_value (str): Значение по умолчанию (если есть).
+        """
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "required": False,
+            "hidden": False,
+            "enforceUniqueValues": False,
+            "choice": {
+                "allowTextEntry": False,
+                "choices": choices,
+                "displayAs": "dropDownMenu"
+            }
+        }
+
+        if default_value:
+            payload["defaultValue"] = {"value": default_value}
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан текстовый столбец: {resp}")
+        return resp
+
+    def create_site_column_calculated(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, formula: str, return_type: str = "number",):
+        """
+        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
+
+        Args:
+            site_id (str): ID сайта
+            display_name (str): Отображаемое имя
+            internal_name (str): Внутреннее имя (без пробелов)
+            description (str): Описание поля
+            column_group (str): Группа
+            formula (str): Формула SharePoint (в синтаксисе Excel)
+            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
+        """
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "calculated": {
+                "formula": formula,
+                "outputType": return_type,
+            }
+        }
+
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан текстовый столбец: {resp}")
+        return resp
+
+    def create_site_column_text(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "text": {}  # обычное текстовое поле
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан текстовый столбец: {resp}")
+        return resp
+
+    def create_site_column_number(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "number": {}
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан числовой столбец: {resp}")
+        return resp
+
+    def create_site_column_datetime(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "dateTime": {"displayAs": "default", "format": "dateOnly"}
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан столбец даты: {resp}")
+        return resp
+
+# --------------------------------
+# Получить иформацию
     def get_lists(self, site_id: str):
         """Возвращает все списки на сайте."""
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
 
+    def get_list_columns(self, site_id: str, list_id: str):
+        return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
+
+# --------------------------------
+# Добавить иформацию
     def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
         for item in items:
             payload = {
@@ -858,6 +980,7 @@ class AdminClientSPO(GraphBaseClient):
         return {"status": "success", "added": len(items)}
 
 # --------------------------------
+# Mail
     def get_messages_with_attachments(
         self,
         user_id: str,
@@ -960,8 +1083,12 @@ class AdminClientSPO(GraphBaseClient):
 
 
 
-# --------------------------------
 
+
+
+
+# --------------------------------
+# tmp
     def create_reference_lists(self, site_id: str, lookup_lists_data: dict[str, list[str]]) -> dict:
         """Создаёт справочные списки и заполняет начальными данными."""
         created = {}
@@ -1131,6 +1258,3 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.info(f"✅ Добавлено {len(added)} сотрудников в список.")
         return added
-
-
-
