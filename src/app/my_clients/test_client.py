@@ -848,10 +848,9 @@ class AdminClientSPO(GraphBaseClient):
         """Возвращает все списки на сайте."""
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
 
-    def add_list_items(self, site_id: str, list_id: str, items: list[dict], ctype_name="Pracownik"):
+    def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
         for item in items:
             payload = {
-                # "fields@odata.type": f"SP.Data.{ctype_name}Item",   del!!
                 "fields": item,
             }
             self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
@@ -958,39 +957,6 @@ class AdminClientSPO(GraphBaseClient):
 
         upload_endpoint = f"{file_path}:/content"
         return self.upload_file(upload_endpoint, content, content_type=attachment.contentType)
-
-    def upload_all_attachments(self, site_id: str, drive_id: str, messages_df: pd.DataFrame, folder_path: str = ""):
-        """Массовая загрузка вложений в SharePoint."""
-        uploaded = []
-        for _, row in messages_df.iterrows():
-            if not row.get("contentBytes"):
-                continue
-
-            attachment = MessageAttachment(
-                client=self,
-                user_id=row.get("message_id", ""),
-                message_id=row.get("message_id", ""),
-                attachment_id=None,
-                name=row["attachment_name"],
-                contentType=row["contentType"],
-                size=row["size"],
-            )
-            attachment._contentBytes = row["contentBytes"]
-
-            try:
-                info = self.upload_attachment_to_sharepoint(site_id, drive_id, attachment, folder_path)
-                uploaded.append({
-                    "name": row["attachment_name"],
-                    "status": "uploaded",
-                    "url": info.get("webUrl", "")
-                })
-            except Exception as e:
-                uploaded.append({
-                    "name": row["attachment_name"],
-                    "status": "error",
-                    "error": str(e)
-                })
-        return pd.DataFrame(uploaded)
 
 
 
