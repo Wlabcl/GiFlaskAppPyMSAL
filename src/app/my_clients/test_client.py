@@ -1,5 +1,6 @@
 import pandas as pd
 import base64
+import os
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 from datetime import datetime
@@ -902,14 +903,11 @@ class AdminClientSPO(GraphBaseClient):
                 attach_resp = self.get(attach_url).json().get("value", [])
                 for a in attach_resp:
                     if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
-                        logger.debug(f"odata.type: {a.get("@odata.type")}")
                         continue
                     name = a.get("name", "").strip()
                     if file_extension and not name.lower().endswith(file_extension.lower()):
-                        logger.debug(f"file_extension: {file_extension}")
                         continue
                     if name.lower().startswith(excluded_prefixes):
-                        logger.debug(f"excluded_prefixes {excluded_prefixes}")
                         continue
 
                     attachments_list.append(
@@ -923,11 +921,6 @@ class AdminClientSPO(GraphBaseClient):
                             size=a.get("size"),
                         )
                     )
-                logger.debug("get_messages_with_attachments: added attachments")
-            else:
-                logger.debug("get_messages_with_attachments: not attachments")
-
-            logger.debug(len(attachments_list))
 
             message = Message(
                 client=self,
@@ -945,10 +938,10 @@ class AdminClientSPO(GraphBaseClient):
 
     def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
         """Загружает вложение в SharePoint, если его ещё нет."""
-        self.set_resource("sites")
-
+        name, ext = os.path.splitext(attachment.name)
+        filename = f"{name}_{attachment.attachment_id}{ext}"
         content = base64.b64decode(attachment.contentBytes)
-        filename = attachment.name
+
         folder_path = folder_path.strip("/") if folder_path else ""
         base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
         file_path = f"{base_endpoint}/{filename}"
@@ -957,8 +950,8 @@ class AdminClientSPO(GraphBaseClient):
         try:
             resp = self.get(f"{check_endpoint}")
             if resp.status_code == 200:
-                print("200")
-                return {"status": "exists", "message": f"Файл '{filename}' уже существует."}
+                logger.debug(f"Файл '{filename}' уже существует.")
+                return resp.json()
         except RuntimeError:
             # Ошибка 404 означает, что файл отсутствует — продолжаем загрузку
             pass
