@@ -982,6 +982,31 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан столбец даты: {resp}")
         return resp
+# ???
+    def add_field_to_list(self, site_id: str, list_id: str, field_id: str):
+        """
+        Добавляет поле сайта в список по его internal_name.
+
+        :param site_id: ID сайта
+        :param list_id: ID списка
+        :param field_internal_name: Internal name поля сайта
+        :return: Ответ от API
+        """
+        url = f"/{self.resource()}/{site_id}/lists/{list_id}/columns/$ref"
+
+        body = {
+            "@odata.id": f"{self.base_url}/{self.resource()}/{site_id}/columns/{field_id}"
+        }
+
+        response = self.post(url, json=body)
+
+        if response.status_code in (200, 201, 204):
+            logger.info(f"Поле '{field_id}' успешно добавлено в список.")
+        else:
+            logger.error(f"Ошибка при добавлении поля '{field_id}': {response.text}")
+
+        return response.json()
+
 # Основные методы
     def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
         """
