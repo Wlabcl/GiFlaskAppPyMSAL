@@ -786,14 +786,14 @@ class AdminClientService:
         # self.client.set_resource("sites")
         self.client.set_resource("users")
 
-        user_prefix = "v.pivavarchyk"
+        user = "v.pivavarchyk@sblgroup.pl"
         year =2025
-        month = 10
+        month = 11
         ex_prefixes = ""
         f_sender = "powiadomienia@allegro.pl"
 
         messages_list = self.client.get_messages_with_attachments(
-            user_id=f"{user_prefix}@sblgroup.pl",
+            user_id=user,
             year=year,
             month=month,
             excluded_prefixes=ex_prefixes,
@@ -802,13 +802,23 @@ class AdminClientService:
 
         for msg in messages_list:
             if msg.subject.startswith("Tw"):
-                body_content = msg.body.content
-                order_columns = get_order_columns(body_content)
-                print(order_columns)
-            elif msg.subject.endswith("z Allegro Pay Business"):
-                print(msg.subject)
-            else:
-                print("---")
+                a = msg.to_dict_without_body
+                print(a)
+                break
+                # for attachment in msg.attachments:
+                #     self.upload_attachment_to_sharepoint(
+                #         site_id=site_id,
+                #         drive_id=drive_id,
+                #         attachment=attachment,
+                #     )
+
+                # body_content = msg.body.content
+                # order_columns = get_order_columns(body_content)
+                # print(order_columns)
+            # elif msg.subject.endswith("z Allegro Pay Business"):
+            #     print("---")
+            # else:
+            #     print("---")
 
         return len(messages_list)
 
