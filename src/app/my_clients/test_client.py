@@ -870,7 +870,28 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
+# Обновление
+    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
+        """
+        Обновляет метаданные (поля) элемента списка/библиотеки SharePoint.
 
+        :param site_id: ID сайта SharePoint
+        :param list_id: ID списка или библиотеки
+        :param item_id: ID элемента списка (listItem)
+        :param fields: Словарь полей для обновления, например:
+                    {"AllegroOrderID": "12345", "SaleDate": "2025-11-14T12:00:00Z"}
+        :return: Словарь с обновленным элементом
+        """
+        try:
+            update_resp = self.patch(
+                f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
+                json=fields
+            )
+            return update_resp
+        except Exception as e:
+            print(f"Error updating list item: {e}")
+            return {}
+# Поля сайта
     def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
         """
         Добавляет выпадающий список (Choice column) на сайт (site-level column).
@@ -1053,6 +1074,22 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_list_columns(self, site_id: str, list_id: str):
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
+
+    def get_drive_item(self, site_id: str, drive_id: str, file_id: str) -> dict:
+        """
+        Получает информацию о файле в библиотеке SharePoint.
+        
+        :param site_id: ID сайта SharePoint
+        :param drive_id: ID библиотеки (drive)
+        :param file_id: ID файла в библиотеке
+        :return: dict с информацией о файле, включая listItem для метаданных
+        """
+        try:
+            item = self.get(f"/sites/{site_id}/drives/{drive_id}/items/{file_id}?expand=listItem")
+            return item
+        except Exception as e:
+            print(f"Error getting drive item: {e}")
+            return {}
 
 # --------------------------------
 # Добавить иформацию
