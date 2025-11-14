@@ -1,9 +1,12 @@
+from ast import parse
 import pandas as pd
 from app.logs.logger import log_methods, logger
 from app.my_clients import AdminClientSPO
 import datetime
 import re
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, ResultSet, Tag
+from html import unescape
+
 
 polish_months = {
         "stycznia": 1,
@@ -20,7 +23,7 @@ polish_months = {
         "grudnia": 12
     }
 
-def get_order_columns(raw_html: str) -> dict:
+def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
     link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
@@ -42,6 +45,121 @@ def get_order_columns(raw_html: str) -> dict:
     
     return {"allegro_order_id": allegro_order_id, "tmpURL": allegro_order_link, "sale_date": iso_date}
 
+def get_order_columns(raw_html: str) -> dict:
+    msg_core = []
+    unknown_offers_blocks = []
+    unknown_blocks = []
+            
+    def get_clean_html(raw_html: str) -> BeautifulSoup:
+        cleaned = (
+            raw_html
+            .replace('\\/', '/')
+            .replace('<br>', ' ')
+        )
+        cleaned = unescape(cleaned)
+        msg_soup = BeautifulSoup(cleaned, 'html.parser')
+        for tag in msg_soup.select("img, hr, small"):
+            tag.decompose()
+        return msg_soup
+
+    def get_main_blocks(raw_html) -> list[Tag]:
+        blocks = []
+
+        clean_msg = get_clean_html(raw_html)
+
+        td_tags: ResultSet[Tag] = clean_msg.find_all('td', {'align': 'center', 'style': 'padding:8px 0 0'})
+        if td_tags:
+            blocks.extend(td_tags[2:])
+        return blocks
+
+    def get_offers(block):
+
+        _db_resulte = []
+        
+        seller_tag = block.find(
+            "p", {"data-cy": "cart.from"}
+        )
+        seller_id = (
+            seller_tag.get_text(strip=True) if seller_tag else "UNKNOWN"
+            ).replace('od ', '')
+        ofrs_tbls = block.find_all('table', {'data-cy': 'offers.table'})
+        if ofrs_tbls:
+            for tbl in ofrs_tbls:
+                rows = tbl.find_all("tr")
+                for row in rows:
+                    cells = row.find_all("td")
+                    if len(cells) < 3:
+                        continue
+                    links = cells[1].find_all("a")
+                    if len(links) < 2:
+                        continue
+                    name_id = links[0].get_text(strip=True)
+                    product_id = links[1].get_text(strip=True).strip("()")
+                    spans = cells[2].find_all("span")
+                    if not spans:
+                        continue
+                    product_price_total = spans[0].get_text(strip=True).replace('\xa0zł', '')                
+                    quantity_price_raw = (
+                        spans[-1].get_text(strip=True).replace('\xa0zł', '').replace(' zł', '')
+                        )
+                    quantity_price_parts = re.split(r'\s*[×xX*]\s*', quantity_price_raw)
+                    if len(quantity_price_parts) != 2:
+                        continue
+
+                    _db_resulte.append({
+                        "offer": {
+                            "product_id": product_id,
+                            "name_id": name_id,
+                            "quantity": quantity_price_parts[0],
+                            "seller_id": seller_id
+                        },
+                        "core": {
+                            "product_id": product_id,
+                            "seller_id": seller_id,
+                            "product_price": quantity_price_parts[1]
+                        },
+                        "payment": {
+                            "product_id": product_id,
+                            "seller_id": seller_id,
+                            "quantity": quantity_price_parts[0],
+                            "product_price_total": product_price_total
+                        }
+                    })
+        else:
+            unknown_offers_blocks.append(block)
+        return _db_resulte
+
+    data = get_main_blocks(raw_html)
+
+    for td in data:
+        if td.get_text(strip=True).startswith("od"):
+            test = get_offers(td)
+            msg_core.extend(test)
+        elif td.get_text(strip=True).startswith("Jak"):
+            paras = td.find_all("p")
+            data = {
+                "payment_summ": paras[-1].get_text(strip=True),
+                "allegro_order_id": paras[-3].get_text(strip=True),
+                "allegro_payment_link": td.find("a")["href"],
+            }
+        elif td.get_text(strip=True).startswith("Płatność"):
+            paras = td.find_all("p")
+            data = {
+                "paymen_term": paras[-2].get_text(strip=True),
+                "allegro_payment_id": paras[-1].get_text(strip=True)
+            }
+        elif td.get_text(strip=True).startswith("Dane odbiorcy"):
+            paras = td.find_all("p")
+            print(paras)
+
+        else:
+            # print(td.get_text(strip=True), "\n\n")
+            # unknown_blocks.append(td)
+            pass
+
+    return {}
+
+
 @log_methods
 class AdminClientService:
     def __init__(self, process_client: AdminClientSPO):
@@ -52,7 +170,38 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
-        return self.run_build_allegro_invoice_report()
+        return self.run_bild_allegro_order_report()
+    
+    def run_bild_allegro_order_report(self):
+        self.client.set_resource("users")
+
+        user = "v.pivavarchyk@sblgroup.pl"
+        year =2025
+        month = 11
+        f_sender = "powiadomienia@allegro.pl"
+
+        messages_list = self.client.get_messages_with_attachments(
+            user_id=user,
+            year=year,
+            month=month,
+            sender=f_sender,
+        )
+
+        self.client.set_resource("sites")
+
+        data = {}
+        site_id = self.client.find_site_by_name("faktury").get("id")
+        drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
+
+        for msg in messages_list:
+            if not msg.subject.endswith("Allegro Pay Business"):
+                continue
+
+            body_content = msg.body.content
+            order_columns = get_order_columns(body_content)
+            break
+
+        return data
 
     def run_build_allegro_invoice_report(self):
         self.client.set_resource("users")
@@ -80,7 +229,7 @@ class AdminClientService:
                 continue
 
             body_content = msg.body.content
-            order_columns = get_order_columns(body_content)
+            invoice_columns = get_invoice_columns(body_content)
 
             for attachment in msg.attachments:
                 upload_resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
@@ -91,9 +240,9 @@ class AdminClientService:
                     drive_id=drive_id,
                     item_id=file_id,
                     fields={
-                        "allegro_order_id": order_columns.get("allegro_order_id"),
-                        "tmpURL": order_columns.get("tmpURL"),
-                        "sale_date": order_columns.get("sale_date")
+                        "allegro_order_id": invoice_columns.get("allegro_order_id"),
+                        "tmpURL": invoice_columns.get("tmpURL"),
+                        "sale_date": invoice_columns.get("sale_date")
                     }
                 )
                 data.extend(resp)
