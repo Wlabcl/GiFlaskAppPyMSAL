@@ -1,0 +1,118 @@
+{
+  "code": 200,
+  "data": {
+    "@microsoft.graph.downloadUrl": "https://sblgroupspzoo.sharepoint.com/sites/faktury/_layouts/15/download.aspx?UniqueId=168b7101-fe41-447d-a1c8-34163d6824ec&Translate=false&tempauth=v1.eyJzaXRlaWQiOiJhMDAxOGEzZC02NmQ1LTRkZDYtYWFiMS1kODBjMDhmMjFjOTYiLCJhcHBfZGlzcGxheW5hbWUiOiJQblBBcHAiLCJuYW1laWQiOiI5NjQ0MzljNy01ODM4LTQxMzktOWU5OS01YTFjY2IwM2JlNWZAYmU4OWViMTgtNDViNS00MmY0LTkzMzQtMDVlYTVmODcwZDY0IiwiYXVkIjoiMDAwMDAwMDMtMDAwMC0wZmYxLWNlMDAtMDAwMDAwMDAwMDAwL3NibGdyb3Vwc3B6b28uc2hhcmVwb2ludC5jb21AYmU4OWViMTgtNDViNS00MmY0LTkzMzQtMDVlYTVmODcwZDY0IiwiZXhwIjoiMTc2MzA4NTc0MCJ9.CkAKDGVudHJhX2NsYWltcxIwQ09MODJjZ0dFQUFhRm1rNGJIcFhTMjVSYTBVMlFVdDROVEZzYldka1FVRXFBQT09CjIKCmFjdG9yYXBwaWQSJDAwMDAwMDAzLTAwMDAtMDAwMC1jMDAwLTAwMDAwMDAwMDAwMAoKCgRzbmlkEgI2NBILCJ6aiuzvyNE-EAUaDDIwLjIwLjM0LjE2MCosZXJaWXFyOGNjaGFBSkpUbDVOZ25YRU5RdnVueGlGanFOcjcvazBIb3RlST0wigE4AUIQodkg9RyQAOCR0qyMoFncDkoQaGFzaGVkcHJvb2Z0b2tlbnoBMboB6QFzZWxlY3RlZHNpdGVzIHNoYXJlcG9pbnR0ZW5hbnRzZXR0aW5ncy5yZWFkd3JpdGUuYWxsIHNoYXJlcG9pbnR0ZW5hbnRzZXR0aW5ncy5yZWFkLmFsbCBhbGxzaXRlcy53cml0ZSBncm91cC53cml0ZSBhbGxzaXRlcy5tYW5hZ2UgYWxsc2l0ZXMuYXJjaGl2ZSBhbGxzaXRlcy5mdWxsY29udHJvbCBhbGxwcm9maWxlcy53cml0ZSBhbGxwcm9maWxlcy5yZWFkIHRlcm1zdG9yZS5yZWFkIHRlcm1zdG9yZS53cml0ZcgBAQ.79Gd12NcOZoA9penpzrA-SpbsPOke65uAQQBsZBuQzc&ApiVersion=2.0",
+    "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ca0018a3d-66d5-4dd6-aab1-d80c08f21c96%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/drives('b%21PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc')/items/$entity",
+    "cTag": "\"c:{168B7101-FE41-447D-A1C8-34163D6824EC},1\"",
+    "createdBy": {
+      "application": {
+        "displayName": "PnPApp",
+        "id": "964439c7-5838-4139-9e99-5a1ccb03be5f"
+      },
+      "user": {
+        "displayName": "Aplikacja programu SharePoint"
+      }
+    },
+    "createdDateTime": "2025-11-13T23:57:42Z",
+    "eTag": "\"{168B7101-FE41-447D-A1C8-34163D6824EC},1\"",
+    "file": {
+      "hashes": {
+        "quickXorHash": "qsfx6sJUp4PzVzs3QW4GblArZZs="
+      },
+      "mimeType": "application/pdf"
+    },
+    "fileSystemInfo": {
+      "createdDateTime": "2025-11-13T23:57:42Z",
+      "lastModifiedDateTime": "2025-11-13T23:57:42Z"
+    },
+    "id": "01HRPTFGYBOGFRMQP6PVCKDSBUCY6WQJHM",
+    "lastModifiedBy": {
+      "application": {
+        "displayName": "PnPApp",
+        "id": "964439c7-5838-4139-9e99-5a1ccb03be5f"
+      },
+      "user": {
+        "displayName": "Aplikacja programu SharePoint"
+      }
+    },
+    "lastModifiedDateTime": "2025-11-13T23:57:42Z",
+    "listItem": {
+      "@odata.etag": "\"168b7101-fe41-447d-a1c8-34163d6824ec,1\"",
+      "contentType": {
+        "id": "0x0101009F9FFEEF5D65C44AA74409369424317C",
+        "name": "Dokument"
+      },
+      "createdBy": {
+        "user": {
+          "displayName": "Aplikacja programu SharePoint"
+        }
+      },
+      "createdDateTime": "2025-11-13T23:57:42Z",
+      "eTag": "\"168b7101-fe41-447d-a1c8-34163d6824ec,1\"",
+      "fields": {
+        "@odata.etag": "\"168b7101-fe41-447d-a1c8-34163d6824ec,1\"",
+        "AppAuthorLookupId": "4",
+        "AppEditorLookupId": "4",
+        "AuthorLookupId": "1073741822",
+        "ContentType": "Dokument",
+        "Created": "2025-11-13T23:57:42Z",
+        "DocIcon": "pdf",
+        "Edit": "0",
+        "EditorLookupId": "1073741822",
+        "FileLeafRef": "FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf",
+        "FileSizeDisplay": "48767",
+        "FolderChildCount": "0",
+        "ItemChildCount": "0",
+        "LinkFilename": "FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf",
+        "LinkFilenameNoMenu": "FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf",
+        "Modified": "2025-11-13T23:57:42Z",
+        "ParentLeafNameLookupId": "1",
+        "ParentVersionStringLookupId": "1",
+        "_CheckinComment": "",
+        "_CommentCount": "",
+        "_ComplianceFlags": "",
+        "_ComplianceTag": "",
+        "_ComplianceTagUserId": "",
+        "_ComplianceTagWrittenTime": "",
+        "_DisplayName": "",
+        "_LikeCount": "",
+        "_UIVersionString": "1.0",
+        "id": "1"
+      },
+      "fields@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ca0018a3d-66d5-4dd6-aab1-d80c08f21c96%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/drives('b%21PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc')/items('01HRPTFGYBOGFRMQP6PVCKDSBUCY6WQJHM')/listItem/fields/$entity",
+      "id": "1",
+      "lastModifiedBy": {
+        "application": {
+          "displayName": "PnPApp",
+          "id": "964439c7-5838-4139-9e99-5a1ccb03be5f"
+        },
+        "user": {
+          "displayName": "Aplikacja programu SharePoint"
+        }
+      },
+      "lastModifiedDateTime": "2025-11-13T23:57:42Z",
+      "parentReference": {
+        "id": "627a67c9-443c-4c95-87d7-9021f2cd8186",
+        "siteId": "sblgroupspzoo.sharepoint.com,a0018a3d-66d5-4dd6-aab1-d80c08f21c96,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+      },
+      "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/faktury/AllegroFaktury/FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf"
+    },
+    "listItem@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ca0018a3d-66d5-4dd6-aab1-d80c08f21c96%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/drives('b%21PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc')/items('01HRPTFGYBOGFRMQP6PVCKDSBUCY6WQJHM')/listItem/$entity",
+    "name": "FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf",
+    "parentReference": {
+      "driveId": "b!PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc",
+      "driveType": "documentLibrary",
+      "id": "01HRPTFG56Y2GOVW7725BZO354PWSELRRZ",
+      "name": "AllegroFaktury",
+      "path": "/drives/b!PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc/root:",
+      "siteId": "a0018a3d-66d5-4dd6-aab1-d80c08f21c96"
+    },
+    "shared": {
+      "scope": "users"
+    },
+    "size": 48767,
+    "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/faktury/AllegroFaktury/FS_55062_11_2025_AAMkAGNiNzZlYTU5LWE2YTctNDIxZS1iNGVhLTkzNjljMWNhMmQ2MABGAAAAAADvghDpqmwMTbWwjExV7vRNBwBvC9sRAV5oRpNKW_DVfsb0AAE87P5MAABvC9sRAV5oRpNKW_DVfsb0AAGA9gnFAAABEgAQAKk7Buz9ewZMsW-BIEfpm70=.pdf"
+  },
+  "message": "OK",
+  "status": "success"
+}

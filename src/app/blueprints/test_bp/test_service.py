@@ -762,7 +762,7 @@ polish_months = {
         "grudnia": 12
     }
 
-def get_order_columns(raw_html: str) -> pd.DataFrame:
+def get_order_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
     link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
@@ -774,14 +774,15 @@ def get_order_columns(raw_html: str) -> pd.DataFrame:
             date = match.group(1)
             day, month_str, year = date.split()
             month = polish_months[month_str]
-            date_obj = datetime.date(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
+            date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
+            iso_date = date_obj.isoformat() + "Z"
     if link:
         allegro_order_link = link['href']
         match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", allegro_order_link)
         if match:
             allegro_order_id = match.group(1)
     
-    return allegro_order_id, allegro_order_link, date_obj
+    return {"allegro_order_id": allegro_order_id, "tmpURL": allegro_order_link, "sale_date": iso_date}
 
 @log_methods
 class AdminClientService:
@@ -793,12 +794,11 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
-        self.client.set_resource("sites")
-        site_id = self.client.find_site_by_name("sbl_hr").get("id")
-        drive_id = self.client.find_drive_by_name(site_id, "Faktury ForBuild").get("id")
-        list_id = self.client.find_list_by_name(site_id, "Faktury ForBuild").get("id")
-        
+        return self.run_build_allegro_invoice_report()
+
+    def run_build_allegro_invoice_report(self):
         self.client.set_resource("users")
+
         user = "v.pivavarchyk@sblgroup.pl"
         year =2025
         month = 11
@@ -811,18 +811,89 @@ class AdminClientService:
             sender=f_sender,
         )
 
-        for msg in messages_list:
-            if msg.subject.startswith("Tw"):
-                for attachment in msg.attachments:
-                    resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
-                    file_id = resp.get("id")
-                    print(file_id)
-                    break
-            break
-                # body_content = msg.body.content
-                # order_columns = get_order_columns(body_content)
+        self.client.set_resource("sites")
 
-        return {}
+        # site_id = self.client.find_site_by_name("faktury").get("id")
+        # drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
+        # for msg in messages_list:
+        #     if msg.subject.startswith("Tw"):
+        #         body_content = msg.body.content
+        #         order_columns = get_order_columns(body_content) # {"allegro_order_id": allegro_order_id, "tmpURL": allegro_order_link, "sale_date": date_obj}
+        #         for attachment in msg.attachments:
+        #             resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
+        #             file_id = resp.get("id")
+        #             print(file_id)
+        #             break
+        #     break
+        data = "1"
+
+        site_id = self.client.find_site_by_name("faktury").get("id")
+        drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+
+        list_columns = self.client.get_list_columns(site_id, list_id)
+        logger.debug(f"list_columns: {list_columns}")
+
+        for msg in messages_list:
+            if not msg.subject.startswith("Tw"):
+                continue
+
+            body_content = msg.body.content
+            order_columns = get_order_columns(body_content)
+            logger.debug(f"order_columns: {order_columns}")
+
+            for attachment in msg.attachments:
+                # 1. Загружаем файл
+                upload_resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
+                file_id = upload_resp.get("id")
+                logger.debug(f"Uploaded file id: {file_id}")
+
+                # 2. Получаем item_id для обновления метаданных
+                item_resp = self.client.get_drive_item(site_id, drive_id, file_id).json()
+                data = item_resp
+                logger.debug(f"item_resp: {item_resp}")
+                item_id = item_resp.get("listItem").get("id")
+                logger.debug(f"Uploaded item id: {file_id}")
+
+                # 3. Обновляем поля (метаданные)
+                self.client.update_list_item(
+                    site_id=site_id,
+                    list_id=list_id,  # или реальный list_id библиотеки
+                    item_id=item_id,
+                    fields={
+                        "allegro_order_id": order_columns.get("allegro_order_id"),
+                        "tmpURL": order_columns.get("tmpURL"),
+                        "sale_date": order_columns.get("sale_date")
+                    }
+                )
+
+                break  # если нужен только первый файл из письма
+            break  # если нужен только первый подходящий email
+        return data
+
+# Проверить
+    def run_build_allegro_invoice_list_columns(self):
+        self.client.set_resource("sites")
+
+        site_id = self.client.find_site_by_name("faktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+        invoice_columns = [
+            ("Numer zamówienia", "allegro_order_id", "text", "", "_invoice_meta"),
+            ("tmpURL", "tmpURL", "text", "", "_tmp"),
+            ("Termin płatności", "payment_term", "text", "", "_invoice_meta"),
+            ("Adres budowy", "project_address", "text", "", "_invoice_meta"),
+            ("Data sprzedaży", "sale_date", "dateTime", "", "_invoice_meta"),
+        ]
+
+        data = None
+
+        created_fields = self.client.create_invoice_base_site_columns(invoice_columns, site_id)
+        for field in created_fields:
+            data = self.client.add_field_to_list(site_id, list_id, field.get("id"))
+            break
+        return data
+
+
 
     def run_build_workers_lists(self):
         self.client.set_resource("sites")
