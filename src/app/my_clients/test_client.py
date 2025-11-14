@@ -871,26 +871,20 @@ class AdminClientSPO(GraphBaseClient):
         logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
 # Обновление
-    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
-        """
-        Обновляет метаданные (поля) элемента списка/библиотеки SharePoint.
-
-        :param site_id: ID сайта SharePoint
-        :param list_id: ID списка или библиотеки
-        :param item_id: ID элемента списка (listItem)
-        :param fields: Словарь полей для обновления, например:
-                    {"AllegroOrderID": "12345", "SaleDate": "2025-11-14T12:00:00Z"}
-        :return: Словарь с обновленным элементом
-        """
+    def update_library_item(self, site_id: str, drive_id: str, item_id: str, fields: dict) -> dict:
         try:
+            logger.debug(f"fields to update: {fields}")
+
             update_resp = self.patch(
-                f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
+                f"/sites/{site_id}/drives/{drive_id}/items/{item_id}/listItem/fields",
                 json=fields
             )
-            return update_resp
+            return update_resp.json()
+
         except Exception as e:
-            print(f"Error updating list item: {e}")
+            print(f"Error updating library item: {e}")
             return {}
+
 # Поля сайта
     def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
         """
