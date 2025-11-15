@@ -36,7 +36,7 @@ class TestClientService:
 # ------------------
     def add_forbuild_invoices_items_to_list(self):
         import pandas as pd
-        from .models import ForBuildInvoiceItem, ForBuildInvoice
+        from ...models import ForBuildInvoiceItem, ForBuildInvoice
         import io, re, base64, pdfplumber
 
         class PdfInvoiceParser:
@@ -414,7 +414,7 @@ class TestClientService:
             list[dict]: список словарей с данными о пользователях.
         """
         import pandas as pd
-        from .models import UserInfo
+        from ...models import UserInfo
         import re
 
         class TestWorkerDocumentsFolder:
@@ -522,7 +522,7 @@ class TestClientService:
 
     def run_forbuild_invoce_parser(self):
         import pandas as pd
-        from .models import ForBuildInvoiceItem, ForBuildInvoice
+        from ...models import ForBuildInvoiceItem, ForBuildInvoice
         import io, re, base64, pdfplumber
 
         class PdfInvoiceParser:

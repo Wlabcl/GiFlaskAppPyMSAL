@@ -1,31 +1,8 @@
+import pandas as pd
 from dataclasses import dataclass, asdict, field
-from typing import Optional, Dict
+from typing import Optional, Dict, List
 from datetime import datetime
 
-# {hostname},{site_collection_id},{site_id}
-test_info = {
-    "sites": {
-        "sbl_gruop_hub_site_id": "sblgroupspzoo.sharepoint.com,c4961bf1-06ec-4bfc-8978-36d2e31fefc7,4df206ba-3cf7-4e02-8ffc-5ef199d8836f",
-        "sbl_hr_site_id": "sblgroupspzoo.sharepoint.com,cc6a09e9-4f2f-476e-9ab7-7d87bd78f000,93327250-5859-4a4c-8602-790a2eeb3ae8",
-        "sbl_inwestycji_id": "sblgroupspzoo.sharepoint.com,81c65e92-53c5-4a19-8afd-dd44e479aa41,93327250-5859-4a4c-8602-790a2eeb3ae",
-        "sbl_site_id": "sblgroupspzoo.sharepoint.com,b5464c56-0025-4782-9f2b-6604cd428b3c,5e59d4e4-526a-4f0a-8ec4-da078284370c"
-    },
-    "drives": {
-        "FinanceData_drive_id": "b!8RuWxOwG_EuJeDbS4x_vx7oG8k33PAJOj_xe8ZnYg299OOAJj_TtR6yQhhmXQn7W",
-        "Dokumenty_Pracowników_HR_drive_id": "b!6QlqzC9Pbkeat32HvXjwAFByMpNZWExKhgJ5Ci7rOuiWvZ0wMHVPSYxrXH3gnY9o",
-        "Documents_drive_id": "b!VkxGtSUAgkefK2YEzUKLPOTUWV5qUgpPjsTaB4KENwwu14eYwGSjR5leNma0GawI"
-    },
-    "lists": {
-        "FinanceData_list_id": "09e0387d-f48f-47ed-ac90-861997427ed6",
-        "Shared_Documents_list_id": "9887d72e-64c0-47a3-995e-3666b419ac08",
-        "Lista Pracownikw": "60c55387-c082-409a-bd28-ac1f34953abb",
-    },
-    "items": {
-        "folder_id": "5834"
-    }
-}
-
-target_list_id = "60c55387-c082-409a-bd28-ac1f34953abb"
 
 @dataclass
 class ForBuildInvoiceItem:
@@ -134,4 +111,134 @@ class UserInfo:
     def __str__(self):
         return f"{self.display_name or self.user_principal_name or self.id}"
 
+@dataclass
+class MessageBody:
+    client: object
+    user_id: str
+    message_id: str
+    contentType: Optional[str] = field(default=None)
+    _content: Optional[str] = field(default=None, init=False, repr=False)
+
+    @property
+    def content(self) -> Optional[str]:
+        """Ленивая загрузка содержимого письма."""
+        if self._content is None:
+            url = f"/users/{self.user_id}/messages/{self.message_id}?$select=body"
+            data = self.client.get(url).json().get("body", {})
+            self.contentType = data.get("contentType")
+            self._content = data.get("content")
+        return self._content
+
+    def to_dict(self) -> dict:
+        return {
+            "body_contentType": self.contentType,
+            "body_content": self.content
+        }
+
+@dataclass
+class MessageAttachment:
+    client: object
+    user_id: str
+    message_id: str
+    attachment_id: str
+    name: str
+    contentType: str
+    size: int
+    _contentBytes: Optional[str] = field(default=None, init=False, repr=False)
+
+    @property
+    def contentBytes(self) -> Optional[str]:
+        """Ленивая загрузка контента вложения."""
+        if self._contentBytes is None:
+            url = f"/users/{self.user_id}/messages/{self.message_id}/attachments/{self.attachment_id}"
+            self._contentBytes = self.client.get(url).json().get("contentBytes")
+        return self._contentBytes
+
+    def to_dict(self) -> dict:
+        return {
+            "attachment_name": self.name,
+            "contentType": self.contentType,
+            "size": self.size,
+            "contentBytes": self.contentBytes
+        }
+
+@dataclass
+class Message:
+    client: object
+    user_id: str
+    message_id: str
+    subject: str
+    sender: str
+    receivedDateTime: str
+    attachments: List[MessageAttachment] = field(default_factory=list)
+    body: Optional[object] = field(default=None, init=False, repr=False)
+
+    @property
+    def get_body(self):
+        if self.body is None:
+            self.body = MessageBody(client=self.client, user_id=self.user_id, message_id=self.message_id)
+        return self.body
+
+    @property
+    def get_attr(self):
+        pass
+
+    def to_dict(self) -> list[dict]:
+        """Сообщение с телом и вложениями."""
+        rows = []
+        body_data = self.get_body.to_dict()
+        if not self.attachments:
+            rows.append({
+                "message_id": self.message_id,
+                "subject": self.subject,
+                "sender": self.sender,
+                "receivedDateTime": self.receivedDateTime,
+                **body_data,
+                "attachment_name": None,
+                "contentType": None,
+                "size": None,
+                "contentBytes": None,
+            })
+        else:
+            for att in self.attachments:
+                rows.append({
+                    "message_id": self.message_id,
+                    "subject": self.subject,
+                    "sender": self.sender,
+                    "receivedDateTime": self.receivedDateTime,
+                    **body_data,
+                    **att.to_dict(),
+                })
+        return rows
+
+    def to_dict_without_body(self) -> list[dict]:
+        """Сообщение без тела (только метаданные и вложения)."""
+        rows = []
+        if not self.attachments:
+            rows.append({
+                "message_id": self.message_id,
+                "subject": self.subject,
+                "sender": self.sender,
+                "receivedDateTime": self.receivedDateTime,
+                "attachment_name": None,
+                "contentType": None,
+                "size": None,
+                "contentBytes": None,
+            })
+        else:
+            for att in self.attachments:
+                rows.append({
+                    "message_id": self.message_id,
+                    "subject": self.subject,
+                    "sender": self.sender,
+                    "receivedDateTime": self.receivedDateTime,
+                    **att.to_dict(),
+                })
+        return rows
+
+def messages_to_dataframe(messages: List[Message], with_body: bool = True) -> pd.DataFrame:
+    rows = []
+    for msg in messages:
+        rows.extend(msg.to_dict() if with_body else msg.to_dict_without_body())
+    return pd.DataFrame(rows)
 

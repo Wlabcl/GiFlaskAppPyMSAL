@@ -2,7 +2,7 @@ from flask import Blueprint
 from . import test_bp
 from .views import TestView
 from .test_service import TestClientService
-from .admin_client_service import AdminClientService
+from .admin_service import AdminClientService
 from app.routes.base_route import BaseRoute
 from app.logs.logger import log_methods
 

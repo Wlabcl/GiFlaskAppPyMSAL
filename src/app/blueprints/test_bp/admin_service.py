@@ -25,9 +25,7 @@ polish_months = {
 def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
-    link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
     text = soup.get_text()
-
     if text:
         match = re.search(r"z dnia\s+(\d{1,2}\s\w+\s\d{4})NUMER", text)
         if match:
@@ -36,13 +34,19 @@ def get_invoice_columns(raw_html: str) -> dict:
             month = polish_months[month_str]
             date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
             iso_date = date_obj.isoformat() + "Z"
+
+    link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
     if link:
-        allegro_order_link = link['href']
-        match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", allegro_order_link)
+        allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
+        match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
         if match:
             allegro_order_id = match.group(1)
     
-    return {"allegro_order_id": allegro_order_id, "tmpURL": allegro_order_link, "sale_date": iso_date}
+    return {
+        "allegro_order_id": allegro_order_id,
+        "allegro_order_link": f"<a href='{allegro_order_link}'>Szczegóły zakupu</a>",
+        "sale_date": iso_date
+    }
 
 def get_order_columns(raw_html: str) -> dict:
     COMPANY = "SBL Group Sp. z o.o."
@@ -217,8 +221,10 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
+        self.client.set_resource("sites")
+        data = []
 
-        return self.run_bild_allegro_order_report()
+        return data
     
     def run_bild_allegro_order_report(self):
         self.client.set_resource("users")
@@ -252,7 +258,7 @@ class AdminClientService:
         self.client.set_resource("users")
 
         user = "v.pivavarchyk@sblgroup.pl"
-        year =2025
+        year = 2025
         month = 11
         f_sender = "powiadomienia@allegro.pl"
 
@@ -286,35 +292,40 @@ class AdminClientService:
                     item_id=file_id,
                     fields={
                         "allegro_order_id": invoice_columns.get("allegro_order_id"),
-                        "tmpURL": invoice_columns.get("tmpURL"),
-                        "sale_date": invoice_columns.get("sale_date")
+                        "allegro_order_link": invoice_columns.get("allegro_order_link"),
+                        "sale_date": invoice_columns.get("sale_date"),
+                        "messages_attachment_id": attachment.attachment_id
                     }
                 )
-                data.extend(resp)
+                data.append(resp)
+                break
+            break
 
         return data
 
     def run_build_allegro_invoice_list_columns(self):
         self.client.set_resource("sites")
-        data = {}
+        data = []
 
         site_id = self.client.find_site_by_name("faktury").get("id")
         list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
         invoice_columns = [
-            ("Numer zamówienia", "allegro_order_id", "text", "", "_invoice_meta"),
-            ("Numer płatności", "allegro_payment_id", "text", "", "_invoice_meta"),
-            ("Termin płatności", "payment_term", "text", "", "_invoice_meta"),
-            ("Adres budowy", "project_address", "text", "", "_invoice_meta"),
+            ("text", "allegro_order_id", "Numer zamówienia", "", "_invoice_meta"),
+            ("text", "allegro_payment_id", "Numer płatności", "", "_invoice_meta"),
+            ("text", "project_address", "Adres budowy", "", "_invoice_meta"),
             #
-            ("Kwota płatności", "payment_summ", "number", "", "_invoice_meta"),
+            ("number", "payment_summ", "Kwota płatności", "", "_invoice_meta"),
             #
-            ("Data sprzedaży", "sale_date", "dateTime", "", "_invoice_meta"),
+            ("dateTime", "sale_date", "Data sprzedaży", "", "_invoice_meta"),
+            ("dateTime", "payment_term", "Termin płatności", "", "_invoice_meta"),
             #
-            ("tmpURL", "tmpURL", "text", "", "_tmp"),
+            ("multiline_text", "allegro_order_link", "Adres Url", "", "_invoice_meta"),
+            ("multiline_text", "messages_attachment_id", "Id załącznika wiadomości", "", "_invoice_meta"),
         ]
 
         created_fields = self.client.create_invoice_base_site_columns(invoice_columns, site_id)
         for field in created_fields:
-            data = self.client.add_field_to_list(site_id, list_id, field.get("id"))
+            resp = self.client.add_field_to_list(site_id, list_id, field.get("id"), field.get("name"))
+            data.append(resp)
         return data
 
