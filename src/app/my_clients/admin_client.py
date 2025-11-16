@@ -134,6 +134,26 @@ class AdminClientSPO(GraphBaseClient):
         # except Exception:
         #     return {}
 
+    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
+        """
+        Обновляет поля элемента списка SharePoint.
+        
+        :param site_id: ID сайта
+        :param list_id: ID списка
+        :param item_id: ID элемента списка
+        :param fields: словарь полей для обновления
+        :param etag: @odata.etag элемента (для контроля версии, опционально)
+        :return: JSON ответа Graph API
+        """
+        logger.debug(f"Updating list item {item_id} in list {list_id} with fields: {fields}")
+
+        update_resp = self.patch(
+            f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
+            json=fields
+        )
+
+        return update_resp.json()
+
 # Поля сайта
     def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
         """
@@ -356,6 +376,9 @@ class AdminClientSPO(GraphBaseClient):
     def get_list_columns(self, site_id: str, list_id: str):
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
 
+    def get_list_items(self, site_id: str, list_id: str) -> list:
+        return self.get_all(f"/sites/{site_id}/lists/{list_id}/items?expand=fields")
+
     def get_drive_item(self, site_id: str, drive_id: str, file_id: str) -> dict:
         """
         Получает информацию о файле в библиотеке SharePoint.
@@ -385,7 +408,8 @@ class AdminClientSPO(GraphBaseClient):
             payload = {
                 "fields": item,
             }
-            self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            resp = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            logger.debug(item)
             time.sleep(0.5)
         return {"status": "success", "added": len(items)}
 
@@ -475,7 +499,7 @@ class AdminClientSPO(GraphBaseClient):
         content = base64.b64decode(attachment.contentBytes)
 
         folder_path = folder_path.strip("/") if folder_path else ""
-        base_endpoint = f"/{self.resource()}/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
+        base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
         file_path = f"{base_endpoint}/{filename}"
 
         check_endpoint = f"{file_path}"
