@@ -1,0 +1,18 @@
+[
+{
+"elmType": "a",
+    "attributes": {
+        "href": "@currentField",
+        "target": "_blank"
+    },
+    "txtContent": "Szczegóły zakupu"
+},
+{
+    "elmType": "a",
+    "attributes": {
+        "href": "@currentField",
+        "target": "_blank"
+    },
+    "txtContent": "Szczegóły płatności"
+}
+]
