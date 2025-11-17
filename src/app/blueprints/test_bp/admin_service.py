@@ -27,7 +27,7 @@ polish_months = {
 def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
-    text = soup.get_text()
+    text = soup.text()
     if text:
         match = re.search(r"z dnia\s+(\d{1,2}\s\w+\s\d{4})NUMER", text)
         if match:
@@ -40,6 +40,7 @@ def get_invoice_columns(raw_html: str) -> dict:
             iso_date = "2020-01-01T00:00:00Z"
 
     link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
+    logger.debug(link)
     if not link:
         return {
             "allegro_order_id": "allegro_order_id",
@@ -59,6 +60,8 @@ def get_invoice_columns(raw_html: str) -> dict:
 
 def get_order_columns(raw_html: str) -> dict:
     COMPANY = "SBL Group Sp. z o.o."
+    COMPANY1 = "SBL Group Sp. z o.o"
+    COMPANY2 = "SBL Group"
     offers = []
     payments = []
     unknown_offers_blocks = []
@@ -169,6 +172,10 @@ def get_order_columns(raw_html: str) -> dict:
         name = " ".join(parts[:2])
 
         address = " ".join(parts[2:]).strip()
+        if address.startswith("S"):
+            address.replace(COMPANY1, "")
+            if address.startswith("S"):
+                address.replace(COMPANY2, "")
 
         return {
             "worker": name,
@@ -266,8 +273,8 @@ class AdminClientService:
         self.client.set_resource("sites")
         site_id = self.client.find_site_by_name("faktury").get("id")
         drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
-        drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
-        list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
+        # drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+        # list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
 
         for month in range(1, 13):
             self.client.set_resource("users")
@@ -278,9 +285,9 @@ class AdminClientService:
                 sender=f_sender,
             )
             resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
-            time.sleep(30)
-            resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
-            data.append({f"resp1 - {month}": resp1, f"resp2 - {month}": resp2})
+            # time.sleep(30)
+            # resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
+            # data.append({f"resp1 - {month}": resp1, f"resp2 - {month}": resp2})
 
         return data
 
@@ -297,17 +304,18 @@ class AdminClientService:
             for attachment in msg.attachments:
                 upload_resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
                 file_id = upload_resp.get("id")
-
+                fields={
+                    "allegro_order_id": invoice_columns.get("allegro_order_id"),
+                    "allegro_order_link": invoice_columns.get("allegro_order_link"),
+                    "sale_date": invoice_columns.get("sale_date"),
+                    "messages_attachment_id": attachment.attachment_id
+                }
+                logger.debug(fields)
                 resp = self.client.update_library_item(
                     site_id=site_id,
                     drive_id=drive_id,
                     item_id=file_id,
-                    fields={
-                        "allegro_order_id": invoice_columns.get("allegro_order_id"),
-                        "allegro_order_link": invoice_columns.get("allegro_order_link"),
-                        "sale_date": invoice_columns.get("sale_date"),
-                        "messages_attachment_id": attachment.attachment_id
-                    }
+                    fields=fields
                 )
                 data.append(resp)
 
