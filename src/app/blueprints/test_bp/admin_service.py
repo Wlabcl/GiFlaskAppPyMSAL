@@ -27,7 +27,8 @@ polish_months = {
 def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
-    text = soup.text()
+    text = " ".join(soup.get_text().split())
+    logger.debug(text)
     if text:
         match = re.search(r"z dnia\s+(\d{1,2}\s\w+\s\d{4})NUMER", text)
         if match:
@@ -299,7 +300,10 @@ class AdminClientService:
                 continue
 
             body_content = msg.body.content
+            if not body_content:
+                logger.debug(msg)
             invoice_columns = get_invoice_columns(body_content)
+            
 
             for attachment in msg.attachments:
                 upload_resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
