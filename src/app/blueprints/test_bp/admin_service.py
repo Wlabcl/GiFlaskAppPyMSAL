@@ -28,30 +28,37 @@ def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
     text = " ".join(soup.get_text().split())
-    logger.debug(text)
+    logger.debug(text.split("z dnia")[1].split("NUMER ZAMÓWIENIA"))
     if text:
-        match = re.search(r"z dnia\s+(\d{1,2}\s\w+\s\d{4})NUMER", text)
-        if match:
-            date = match.group(1)
-            day, month_str, year = date.split()
-            month = polish_months[month_str]
-            date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
-            iso_date = date_obj.isoformat() + "Z"
-        else:
-            iso_date = "2020-01-01T00:00:00Z"
-
-    link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
-    logger.debug(link)
-    if not link:
+        logger.debug("+")
+        test = text.split("z dnia")[1].split("NUMER ZAMÓWIENIA")
+        date = test[0].strip()
+        day, month_str, year = date.split()
+        month = polish_months[month_str]
+        date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
+        iso_date = date_obj.isoformat() + "Z"
+        allegro_order_id = test[1].split("SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")[0].strip()
+        allegro_order_link = "https://allegro.pl/moje-allegro/zakupy/kupione/" + allegro_order_id
+    else:
+        # iso_date = "2020-01-01T00:00:00Z"
         return {
             "allegro_order_id": "allegro_order_id",
             "allegro_order_link": "allegro_order_link",
-            "sale_date": iso_date
+            "sale_date": "2020-01-01T00:00:00Z"
         }
-    allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
-    match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
-    if match:
-        allegro_order_id = match.group(1)
+
+    # link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
+    # logger.debug(link)
+    # if not link:
+    #     return {
+    #         "allegro_order_id": "allegro_order_id",
+    #         "allegro_order_link": "allegro_order_link",
+    #         "sale_date": "2020-01-01T00:00:00Z"
+    #     }
+    # allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
+    # match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
+    # if match:
+    #     allegro_order_id = match.group(1)
         
     return {
         "allegro_order_id": allegro_order_id,
@@ -278,6 +285,7 @@ class AdminClientService:
         # list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
 
         for month in range(1, 13):
+            logger.debug(month)
             self.client.set_resource("users")
             messages_list = self.client.get_messages_with_attachments(
                 user_id=user,
@@ -289,6 +297,7 @@ class AdminClientService:
             # time.sleep(30)
             # resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
             # data.append({f"resp1 - {month}": resp1, f"resp2 - {month}": resp2})
+            # break
 
         return data
 
@@ -322,6 +331,8 @@ class AdminClientService:
                     fields=fields
                 )
                 data.append(resp)
+            #     break
+            # break
 
         return data
 
