@@ -36,17 +36,24 @@ def get_invoice_columns(raw_html: str) -> dict:
             month = polish_months[month_str]
             date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
             iso_date = date_obj.isoformat() + "Z"
+        else:
+            iso_date = "2020-01-01T00:00:00Z"
 
     link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
-    if link:
-        allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
-        match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
-        if match:
-            allegro_order_id = match.group(1)
-    
+    if not link:
+        return {
+            "allegro_order_id": "allegro_order_id",
+            "allegro_order_link": "allegro_order_link",
+            "sale_date": iso_date
+        }
+    allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
+    match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
+    if match:
+        allegro_order_id = match.group(1)
+        
     return {
         "allegro_order_id": allegro_order_id,
-        "allegro_order_link": f"<a href='{allegro_order_link}'>Szczegóły zakupu</a>",
+        "allegro_order_link": allegro_order_link,
         "sale_date": iso_date
     }
 
