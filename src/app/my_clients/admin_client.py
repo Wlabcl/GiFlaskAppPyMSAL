@@ -26,64 +26,6 @@ class AdminClientSPO(GraphBaseClient):
         return self._resource
 
 # --------------------------------
-# Поиск по имени
-    def find_site_by_name(self, url_name: str) -> dict:
-        url_name = url_name.strip().lower()
-        resp = self.get(f"/{self.resource()}/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
-
-        return resp
-
-    def find_site_field_by_name(self, site_id: str, internal_name: str) -> dict:
-        """
-        Ищет поле (column) списка SharePoint по имени.
-
-        Args:
-            site_id (str): ID сайта.
-            list_id (str): ID списка.
-            field_name (str): Отображаемое имя или внутреннее имя поля.
-
-        Returns:
-            dict: JSON-объект поля или {} если ничего не найдено.
-        """
-        internal_name = internal_name.strip().lower()
-
-        columns = self.get_all(f"/{self.resource()}/{site_id}/columns")
-
-        for col in columns:
-            internal = col.get("name", "").lower()
-
-            if internal_name == internal:
-                return col
-
-        return {}
-
-    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
-        """Возвращает метаданные библиотеки документов (drive) по имени."""
-        drive_name = drive_name.strip().lower()
-        for drive in self._paginate(f"/{self.resource()}/{site_id}/drives"):
-            if drive.get("name", "").lower() == drive_name:
-                return drive
-        return None
-
-    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
-        """
-        Возвращает объект списка SharePoint по его имени.
-
-        Args:
-            site_id (str): Идентификатор сайта.
-            list_name (str): Отображаемое имя списка (displayName).
-
-        Returns:
-            dict: JSON-объект списка или {} если не найден.
-        """
-        lists = self.get_lists(site_id)
-
-        for lst in lists:
-            if lst.get("displayName", "").lower() == list_name.lower():
-                return lst
-        return {}
-
-# --------------------------------
 # Создание
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
@@ -371,7 +313,7 @@ class AdminClientSPO(GraphBaseClient):
 # Получить иформацию
     def get_lists(self, site_id: str):
         """Возвращает все списки на сайте."""
-        return list(self._paginate(f"/{self.resource()}/{site_id}/lists"))
+        return list(self._paginate(f"/sites/{site_id}/lists"))
 
     def get_list_columns(self, site_id: str, list_id: str):
         return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
@@ -400,6 +342,63 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_site_columns(self, site_id: str):
         return self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
+
+# Поиск по имени
+    def find_site_by_name(self, url_name: str) -> dict:
+        url_name = url_name.strip().lower()
+        resp = self.get(f"/sites/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
+
+        return resp
+
+    def find_site_field_by_name(self, site_id: str, internal_name: str) -> dict:
+        """
+        Ищет поле (column) списка SharePoint по имени.
+
+        Args:
+            site_id (str): ID сайта.
+            list_id (str): ID списка.
+            field_name (str): Отображаемое имя или внутреннее имя поля.
+
+        Returns:
+            dict: JSON-объект поля или {} если ничего не найдено.
+        """
+        internal_name = internal_name.strip().lower()
+
+        columns = self.get_all(f"/sites/{site_id}/columns")
+
+        for col in columns:
+            internal = col.get("name", "").lower()
+
+            if internal_name == internal:
+                return col
+
+        return {}
+
+    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
+        """Возвращает метаданные библиотеки документов (drive) по имени."""
+        drive_name = drive_name.strip().lower()
+        for drive in self._paginate(f"/sites/{site_id}/drives"):
+            if drive.get("name", "").lower() == drive_name:
+                return drive
+        return None
+
+    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
+        """
+        Возвращает объект списка SharePoint по его имени.
+
+        Args:
+            site_id (str): Идентификатор сайта.
+            list_name (str): Отображаемое имя списка (displayName).
+
+        Returns:
+            dict: JSON-объект списка или {} если не найден.
+        """
+        lists = self.get_lists(site_id)
+
+        for lst in lists:
+            if lst.get("displayName", "").lower() == list_name.lower():
+                return lst
+        return {}
 
 # --------------------------------
 # Добавить иформацию
@@ -438,7 +437,7 @@ class AdminClientSPO(GraphBaseClient):
 
         filter_query = " and ".join(base_filter)
         url = (
-            f"/{self.resource()}/{user_id}/messages?"
+            f"/users/{user_id}/messages?"
             f"$filter={filter_query}"
             f"&$select=id,subject,receivedDateTime,sender,hasAttachments"
             f"&$expand=attachments($select=id,name,contentType,size,isInline,lastModifiedDateTime)"

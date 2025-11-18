@@ -9,6 +9,20 @@ from bs4 import BeautifulSoup, ResultSet, Tag
 from html import unescape
 
 
+inwestycji_sbl = {
+    "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
+    "Arkop": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
+    "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
+    "Biuro": "Rysia 1a / 102, 53-656 Wrocław",
+    "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
+    "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
+    "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
+    "Lewante": "Strachowicka 15 / Budowa, 54-512 Wrocław",
+    "Murapol": "None",
+    "Sagaris": "Ernesta Maya 11 / budowa, 54-115 Wrocław",
+    "Spravia": "None"
+  }
+
 polish_months = {
         "stycznia": 1,
         "lutego": 2,
@@ -50,6 +64,176 @@ def get_invoice_columns(raw_html: str) -> dict:
         "sale_date": iso_date
     }
 
+
+@log_methods
+class AllegroMessageOrderParser:
+
+    def __init__(self, message_body_html):
+        self.message_body_html = message_body_html
+        self.main(self.message_body_html)        
+
+    def get_body_text(self, body_html: str) -> str:
+        test_soup = BeautifulSoup(body_html, 'html.parser')
+        test_text = " ".join(test_soup.get_text().split())
+        pattern = r'(?si)(?<=\bz dnia\b).*?(?=\bPozdrawiamy Allegro\b)'
+
+        m = re.search(pattern, test_text, flags=re.IGNORECASE)
+        body_text = m.group(0).strip() if m else None
+
+        return body_text
+
+    def split_body_text(self, body_text: str) -> list[str]:
+        markers = ["od", "Płatność", "Jak", "Dane"]
+        blocks = []
+
+        start_idx = 0
+        for marker in markers:
+            match = re.search(r'\b' + re.escape(marker) + r'\b', body_text[start_idx:], flags=re.IGNORECASE)
+            if match:
+                end_idx = start_idx + match.start()
+                blocks.append(body_text[start_idx:end_idx].strip())
+                start_idx = end_idx
+            else:
+                break
+        blocks.append(body_text[start_idx:].strip())
+
+        return blocks
+
+    def parse_sale_date(self, block1_text: str) -> dict:
+        pl_month_map = {
+            "stycznia": "01", "lutego": "02", "marca": "03", "kwietnia": "04",
+            "maja": "05", "czerwca": "06", "lipca": "07", "sierpnia": "08",
+            "września": "09", "października": "10", "listopada": "11", "grudnia": "12"
+        }
+
+        match = re.search(r'(\d{1,2}) (\w+) (\d{4}), (\d{1,2}:\d{2})', block1_text)
+        if not match:
+            return {"sale_date": "2014-01-01T00:00:00Z", "sale_month": ""}
+
+        day, month_pl, year, time = match.groups()
+        month = pl_month_map.get(month_pl.lower(), "01")  # на случай ошибки
+        dt_iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
+
+        return {"sale_date": dt_iso, "sale_month": month_pl}
+
+    def parse_payment_block(self, block3_text: str) -> dict:
+        """
+        Извлекает из блока Płatność:
+        - сумму платежа,
+        - срок платежа (Termin spłaty),
+        - идентификатор платежа (Numer płatności)
+        и возвращает словарь.
+        """
+
+        # Сумма платежа (выбираем первую встреченную сумму с 'zł' после 'Płatność')
+        payment_match = re.search(r'Płatność\s([\d\s,.]+)\s?zł', block3_text)
+        payment_summ = None
+        if payment_match:
+            # Преобразуем "649,00" -> 649.00
+            payment_summ = float(payment_match.group(1).replace(" ", "").replace(",", "."))
+
+        # Срок платежа (Termin spłaty)
+        term_match = re.search(r'Termin spłaty (\d{1,2} \w+ \d{4})', block3_text)
+        paymen_term = None
+        if term_match:
+            day, month_pl, year = re.match(r'(\d{1,2}) (\w+) (\d{4})', term_match.group(1)).groups()
+            month_map = {
+                "stycznia": "01", "lutego": "02", "marca": "03", "kwietnia": "04",
+                "maja": "05", "czerwca": "06", "lipca": "07", "sierpnia": "08",
+                "września": "09", "października": "10", "listopada": "11", "grudnia": "12"
+            }
+            month = month_map.get(month_pl.lower(), "01")
+            paymen_term = f"{year}-{month}-{int(day):02d}T00:00:00Z"
+
+        # Идентификатор платежа
+        payment_id_match = re.search(r'Numer płatności ([\w-]+)', block3_text)
+        allegro_payment_id = payment_id_match.group(1) if payment_id_match else None
+
+        return {
+            "payment_summ": payment_summ,
+            "paymen_term": paymen_term,
+            "allegro_payment_id": allegro_payment_id
+        }
+
+    def parse_order_block(self, block4_text: str) -> dict:
+        """
+        Извлекает Allegro Order ID из блока с инструкцией оплаты.
+        """
+        order_id_match = re.search(r'Tytuł przelewu ([\w-]+)', block4_text)
+        allegro_order_id = order_id_match.group(1) if order_id_match else None
+
+        return {"allegro_order_id": allegro_order_id}
+
+    COMPANY_VARIANTS = [
+        "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o."
+    ]
+
+    def parse_recipient_block(self, block_text: str) -> dict:
+        """
+        Извлекает данные из блока Dane odbiorcy i Dane sprzedającego,
+        исключая название компании из project_address.
+        """
+
+        # Имя рабочего
+        worker_match = re.search(r'Dane odbiorcy przesyłki\s+([A-Z][a-zA-Z]+ [A-Z][a-zA-Z]+)', block_text)
+        worker = worker_match.group(1) if worker_match else None
+
+        # Захватываем проектный адрес вместе с возможной компанией
+        project_match = re.search(rf'{worker}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', block_text)
+        project_address = project_match.group(1).strip() if project_match else None
+
+        # Убираем название компании
+        for company in self.COMPANY_VARIANTS:
+            if project_address and project_address.startswith(company):
+                project_address = project_address[len(company):].strip()
+                break
+
+        # Телефон рабочего
+        worker_phone_match = re.search(r'\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', block_text)
+        worker_phone = " ".join(worker_phone_match.groups()) if worker_phone_match else None
+
+        # Seller ID
+        seller_match = re.search(r'Dane sprzedającego\s+([A-Za-z0-9\-]+)', block_text)
+        seller_id = seller_match.group(1) if seller_match else None
+
+        # Телефон продавца
+        seller_phone_match = re.search(r'Dane sprzedającego.*?\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', block_text, re.DOTALL)
+        seller_phone = " ".join(seller_phone_match.groups()) if seller_phone_match else None
+
+        # Email продавца
+        seller_email_match = re.search(r'([\w\.-]+@[\w\.-]+)', block_text)
+        seller_email = seller_email_match.group(1) if seller_email_match else None
+
+        return {
+            "worker": worker,
+            "project_address": project_address,
+            "worker_phone": worker_phone,
+            "seller_id": seller_id,
+            "seller_phone": seller_phone,
+            "seller_email": seller_email
+        }
+
+    def main(self, body_html):
+        message_body_text = self.get_body_text(body_html)
+        text_blocks = self.split_body_text(message_body_text)
+        # for i, b in enumerate(text_blocks, 1):
+        #     print(f"--- Блок {i} ---\n{b}\n")
+
+        block1_text, block2_text, block3_text, block4_text, block5_text = text_blocks
+
+        block1_ = self.parse_sale_date(block1_text)
+        # block2_ = block2_text
+        block3_ = self.parse_payment_block(block3_text)
+        block4_ = self.parse_order_block(block4_text)
+        block5_ = self.parse_recipient_block(block5_text)
+        # print(block1_, block2_, block3_, block4_, block5_, sep="\n\n")
+
+        final_dict = {**block1_, **block3_, **block4_, **block5_}
+        return final_dict
+
+
+
+
 # TODO: исправить парсер добавив get_offers_text
 def get_order_columns(raw_html: str) -> dict:
     COMPANY = "SBL Group Sp. z o.o."
@@ -69,8 +253,8 @@ def get_order_columns(raw_html: str) -> dict:
         )
         cleaned = unescape(cleaned)
         msg_soup = BeautifulSoup(cleaned, 'html.parser')
-        for tag in msg_soup.select("img, hr, small"):
-            tag.decompose()
+        # for tag in msg_soup.select("img, hr, small"):
+        #     tag.decompose()
         return msg_soup
 
     def get_main_blocks(raw_html: str) -> list[Tag]:
@@ -260,7 +444,20 @@ class AdminClientService:
         self.client = process_client
 
     def run(self):
-        self.main()
+        user = "v.pivavarchyk@sblgroup.pl"
+        year =2025
+        month = 3
+        f_sender = "powiadomienia@allegro.pl"
+
+        messages_list = self.client.get_messages_with_attachments(
+            user_id=user,
+            year=year,
+            month=month,
+            sender=f_sender,
+        )
+        order_data = self.run_build_allegro_order_report(messages_list)
+
+        return order_data
 
     def main(self):
         data = []
@@ -281,7 +478,7 @@ class AdminClientService:
             messages_list = self.client.get_messages_with_attachments(
                 user_id=user,
                 year=year,
-                month=month,
+                month=3,
                 sender=f_sender,
             )
             # resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
@@ -328,15 +525,13 @@ class AdminClientService:
 
     def run_build_allegro_order_report(self, messages_list: list[Message]):
         data = []
-
         for msg in messages_list:
             if not msg.subject.endswith("Allegro Pay Business"):
-                logger.debug(f" not Allegro Pay Business: {msg.subject}")
                 continue
 
             body_content = msg.body.content
-            order_columns = get_order_columns(body_content)
-            data.append(order_columns)
+            allegro_orders = AllegroMessageOrderParser(body_content)
+            data.append(allegro_orders)
 
         return data
 
