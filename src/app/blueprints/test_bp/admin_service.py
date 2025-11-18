@@ -28,37 +28,21 @@ def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
 
     text = " ".join(soup.get_text().split())
-    logger.debug(text.split("z dnia")[1].split("NUMER ZAMÓWIENIA"))
     if text:
-        logger.debug("+")
         test = text.split("z dnia")[1].split("NUMER ZAMÓWIENIA")
         date = test[0].strip()
         day, month_str, year = date.split()
         month = polish_months[month_str]
-        date_obj = datetime.datetime(int(year), month, int(day)) # dateparser.parse(text, languages=['pl'])
+        date_obj = datetime.datetime(int(year), month, int(day))
         iso_date = date_obj.isoformat() + "Z"
         allegro_order_id = test[1].split("SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")[0].strip()
-        allegro_order_link = "https://allegro.pl/moje-allegro/zakupy/kupione/" + allegro_order_id
+        allegro_order_link = f"https://allegro.pl/moje-allegro/zakupy/kupione/{allegro_order_id}"
     else:
-        # iso_date = "2020-01-01T00:00:00Z"
         return {
             "allegro_order_id": "allegro_order_id",
             "allegro_order_link": "allegro_order_link",
             "sale_date": "2020-01-01T00:00:00Z"
         }
-
-    # link = soup.find("a", string="SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")
-    # logger.debug(link)
-    # if not link:
-    #     return {
-    #         "allegro_order_id": "allegro_order_id",
-    #         "allegro_order_link": "allegro_order_link",
-    #         "sale_date": "2020-01-01T00:00:00Z"
-    #     }
-    # allegro_order_link = link['href'].split("?utm_source")[0].replace("t.", "")
-    # match = re.search(r"orderId:([0-9a-f-]+?)-invoiceId", link['href'])
-    # if match:
-    #     allegro_order_id = match.group(1)
         
     return {
         "allegro_order_id": allegro_order_id,
@@ -66,10 +50,12 @@ def get_invoice_columns(raw_html: str) -> dict:
         "sale_date": iso_date
     }
 
+# TODO: исправить парсер добавив get_offers_text
 def get_order_columns(raw_html: str) -> dict:
     COMPANY = "SBL Group Sp. z o.o."
     COMPANY1 = "SBL Group Sp. z o.o"
     COMPANY2 = "SBL Group"
+    COMPANY3 = "Sp. z.o.o."
     offers = []
     payments = []
     unknown_offers_blocks = []
@@ -166,6 +152,7 @@ def get_order_columns(raw_html: str) -> dict:
 
         return _db_resulte
 
+# TODO: исправить вложенность
     def parse_line(line: str) -> dict:
         line = line.replace(COMPANY, "").strip()
 
@@ -180,10 +167,12 @@ def get_order_columns(raw_html: str) -> dict:
         name = " ".join(parts[:2])
 
         address = " ".join(parts[2:]).strip()
-        if address.startswith("S"):
-            address.replace(COMPANY1, "")
-            if address.startswith("S"):
-                address.replace(COMPANY2, "")
+        if address.startswith("SBL"):
+            address = address.replace(COMPANY1, "").strip()
+            if address.startswith("SBL"):
+                address = address.replace(COMPANY2, "").strip()
+                if address.startswith("Sp"):
+                    address = address.replace(COMPANY3, "").strip()
 
         return {
             "worker": name,
@@ -195,9 +184,11 @@ def get_order_columns(raw_html: str) -> dict:
     payments_data = {}
 
     for td in blocks:
-        
         if td.get_text(strip=True).startswith("od"):
             offers_in_msg = get_offers(td)
+            if not offers_in_msg:
+                text = " ".join(td.get_text().split())
+                logger.debug(text)
             offers.extend(offers_in_msg)
         elif td.get_text(strip=True).startswith("Jak"):
             paras = td.find_all("p")
@@ -281,8 +272,8 @@ class AdminClientService:
         self.client.set_resource("sites")
         site_id = self.client.find_site_by_name("faktury").get("id")
         drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
-        # drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
-        # list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
+        drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
 
         for month in range(1, 13):
             logger.debug(month)
@@ -293,9 +284,9 @@ class AdminClientService:
                 month=month,
                 sender=f_sender,
             )
-            resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
+            # resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
             # time.sleep(30)
-            # resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
+            resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
             # data.append({f"resp1 - {month}": resp1, f"resp2 - {month}": resp2})
             # break
 
@@ -310,7 +301,7 @@ class AdminClientService:
 
             body_content = msg.body.content
             if not body_content:
-                logger.debug(msg)
+                logger.debug(f"run_build_allegro_invoice_report not body_content: {msg.message_id}")
             invoice_columns = get_invoice_columns(body_content)
             
 
@@ -323,7 +314,6 @@ class AdminClientService:
                     "sale_date": invoice_columns.get("sale_date"),
                     "messages_attachment_id": attachment.attachment_id
                 }
-                logger.debug(fields)
                 resp = self.client.update_library_item(
                     site_id=site_id,
                     drive_id=drive_id,
@@ -331,8 +321,8 @@ class AdminClientService:
                     fields=fields
                 )
                 data.append(resp)
-            #     break
-            # break
+                break
+            break
 
         return data
 
@@ -341,6 +331,7 @@ class AdminClientService:
 
         for msg in messages_list:
             if not msg.subject.endswith("Allegro Pay Business"):
+                logger.debug(f" not Allegro Pay Business: {msg.subject}")
                 continue
 
             body_content = msg.body.content
@@ -370,6 +361,7 @@ class AdminClientService:
             }
             resp = self.client.update_list_item(site_id, drive_list_id, item_id, fields_to_update)
             data.append(resp)
+        return data
 
         for item in allegro_data:
             for item_data in item.get("offers"):
@@ -379,10 +371,12 @@ class AdminClientService:
                     "seller_id": item_data.get("seller_id"),
                     "product_quantity": item_data.get("product_quantity"),
                     "product_price": item_data.get("product_price"),
+                    "allegro_order_id": item.get("payments").get("allegro_order_id"),
+                    "project_address": item.get("payments").get("project_address")
                 }
-                logger.debug(fields_to_update)
                 resp = self.client.add_list_items(site_id, list_id, [fields_to_update])
                 data.append(resp)
+            break
 
         return data
 
