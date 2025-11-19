@@ -3,7 +3,6 @@ from typing import Optional, Tuple, Any
 from app.logs.logger import log_methods, logger
 
 
-@log_methods
 class BaseRoute:
     """
     Базовый класс для всех маршрутов Flask-приложения.
