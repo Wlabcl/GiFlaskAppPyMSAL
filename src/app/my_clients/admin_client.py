@@ -438,92 +438,92 @@ class AdminClientSPO(GraphBaseClient):
         else:
             pass
 
-def _get_messages(
-    self,
-    user_id: str,
-    year: int = None,
-    month: int = None,
-    sender: str = None,
-    has_attachments: bool = False,
-    subject_startswith: str = None,
-    excluded_prefixes: tuple = (),
-    file_extension: str = None,
-) -> list[Message]:
+    def _get_messages(
+        self,
+        user_id: str,
+        year: int = None,
+        month: int = None,
+        sender: str = None,
+        has_attachments: bool = False,
+        subject_startswith: str = None,
+        excluded_prefixes: tuple = (),
+        file_extension: str = None,
+    ) -> list[Message]:
 
-    base_filter = []
-    if has_attachments:
-        base_filter.append("hasAttachments eq true")
+        base_filter = []
+        if has_attachments:
+            base_filter.append("hasAttachments eq true")
 
-    if year and month:
-        start = datetime(year, month, 1).isoformat() + "Z"
-        end = datetime(year + (month == 12), (month % 12) + 1, 1).isoformat() + "Z"
-        base_filter.append(f"receivedDateTime ge {start} and receivedDateTime lt {end}")
+        if year and month:
+            start = datetime(year, month, 1).isoformat() + "Z"
+            end = datetime(year + (month == 12), (month % 12) + 1, 1).isoformat() + "Z"
+            base_filter.append(f"receivedDateTime ge {start} and receivedDateTime lt {end}")
 
-    if sender:
-        base_filter.append(f"sender/emailAddress/address eq '{sender}'")
+        if sender:
+            base_filter.append(f"sender/emailAddress/address eq '{sender}'")
 
-    if subject_startswith:
-        base_filter.append(f"startswith(subject,'{subject_startswith}')")
+        if subject_startswith:
+            base_filter.append(f"startswith(subject,'{subject_startswith}')")
 
-    filter_query = " and ".join(base_filter)
-    url = (
-        f"/users/{user_id}/messages?"
-        f"$filter={filter_query}"
-        f"&$select=id,subject,receivedDateTime,sender,hasAttachments"
-        f"{'&$expand=attachments($select=id,name,contentType,size,isInline,lastModifiedDateTime)' if has_attachments else ''}"
-        f"&$top=70"
-    )
-
-    messages_list = []
-    for msg in self._paginate(url):
-        msg_id = msg.get("id")
-        subject = msg.get("subject", "")
-        date = msg.get("receivedDateTime")
-        sender_addr = self._safe_get(msg, "sender", "emailAddress", "address", default="")
-
-        attachments_list = []
-        if has_attachments and msg.get("hasAttachments"):
-            attach_url = f"/users/{user_id}/messages/{msg_id}/attachments"
-            attach_resp = self.get(attach_url).json().get("value", [])
-            for a in attach_resp:
-                if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
-                    continue
-                name = a.get("name", "").strip()
-                if file_extension and not name.lower().endswith(file_extension.lower()):
-                    continue
-                if name.lower().startswith(excluded_prefixes):
-                    continue
-
-                attachments_list.append(
-                    MessageAttachment(
-                        client=self,
-                        user_id=user_id,
-                        message_id=msg_id,
-                        attachment_id=a.get("id"),
-                        name=name,
-                        contentType=a.get("contentType"),
-                        size=a.get("size"),
-                    )
-                )
-
-        message = Message(
-            client=self,
-            user_id=user_id,
-            message_id=msg_id,
-            subject=subject,
-            sender=sender_addr,
-            receivedDateTime=date,
-            attachments=attachments_list if has_attachments else None,
+        filter_query = " and ".join(base_filter)
+        url = (
+            f"/users/{user_id}/messages?"
+            f"$filter={filter_query}"
+            f"&$select=id,subject,receivedDateTime,sender,hasAttachments"
+            f"{'&$expand=attachments($select=id,name,contentType,size,isInline,lastModifiedDateTime)' if has_attachments else ''}"
+            f"&$top=70"
         )
-        message.body = MessageBody(self, user_id, msg_id)
-        messages_list.append(message)
 
-    return messages_list
+        messages_list = []
+        for msg in self._paginate(url):
+            msg_id = msg.get("id")
+            subject = msg.get("subject", "")
+            date = msg.get("receivedDateTime")
+            sender_addr = self._safe_get(msg, "sender", "emailAddress", "address", default="")
+
+            attachments_list = []
+            if has_attachments and msg.get("hasAttachments"):
+                attach_url = f"/users/{user_id}/messages/{msg_id}/attachments"
+                attach_resp = self.get(attach_url).json().get("value", [])
+                for a in attach_resp:
+                    if a.get("@odata.type") != "#microsoft.graph.fileAttachment":
+                        continue
+                    name = a.get("name", "").strip()
+                    if file_extension and not name.lower().endswith(file_extension.lower()):
+                        continue
+                    if name.lower().startswith(excluded_prefixes):
+                        continue
+
+                    attachments_list.append(
+                        MessageAttachment(
+                            client=self,
+                            user_id=user_id,
+                            message_id=msg_id,
+                            attachment_id=a.get("id"),
+                            name=name,
+                            contentType=a.get("contentType"),
+                            size=a.get("size"),
+                        )
+                    )
+
+            message = Message(
+                client=self,
+                user_id=user_id,
+                message_id=msg_id,
+                subject=subject,
+                sender=sender_addr,
+                receivedDateTime=date,
+                attachments=attachments_list if has_attachments else None,
+            )
+            message.body = MessageBody(self, user_id, msg_id)
+            messages_list.append(message)
+
+        return messages_list
 
 
-# Публичные методы теперь тонкие:
-def get_messages_with_attachments(self, **kwargs):
-    return self._get_messages(has_attachments=True, **kwargs)
+    # Публичные методы теперь тонкие:
+    def get_messages_with_attachments(self, **kwargs):
+        return self._get_messages(has_attachments=True, **kwargs)
 
-def get_allegro_order_messages(self, **kwargs):
-    return self._get_messages(**kwargs)
+    def get_allegro_order_messages(self, **kwargs):
+        return self._get_messages(**kwargs)
