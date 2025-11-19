@@ -12,24 +12,25 @@
 from dataclasses import dataclass, asdict
 from typing import Optional, List
 import re
-from app.logs.logger import logger
 from bs4 import BeautifulSoup
 
 
 @dataclass
-class OfferItemData:
+class OrderItemData:
     title: str
-    offer_id: str
-    sum: float
+    offer_id: Optional[str] = None
     qty: Optional[int] = None
     unit_price: Optional[float] = None
+    sum: Optional[float] = None
+    seller: Optional[str] = None
+    order: Optional[str] = None
+    title_link: Optional[str] = None
 
-@dataclass
-class OfferData:
-    seller: str
-    item: OfferItemData
-    items_total: Optional[float] = None
-    with_delivery: Optional[float] = None
+    def __post_init__(self):
+        if self.offer_id and not self.title_link:
+            self.title_link = (
+                f"https://allegro.pl/oferta/{self.offer_id}"
+            )
 
 @dataclass
 class OrderData:
@@ -41,34 +42,28 @@ class OrderData:
     allegro_payment_id: Optional[str] = None
 
     allegro_order_id: Optional[str] = None
-
     worker: Optional[str] = None
     project_address: Optional[str] = None
+    project: Optional[str] = None
     worker_phone: Optional[str] = None
 
     seller_id: Optional[str] = None
     seller_phone: Optional[str] = None
     seller_email: Optional[str] = None
 
+    allegro_order_link: Optional[str] = None
+    seller_link: Optional[str] = None
 
+    def __post_init__(self):
+        if self.allegro_order_id and not self.allegro_order_link:
+            self.allegro_order_link = (
+                f"https://allegro.pl/moje-allegro/zakupy/kupione/{self.allegro_order_id}"
+            )
 
-from dataclasses import dataclass
-from typing import Optional, List
-import re
-
-from dataclasses import dataclass
-from typing import Optional, List
-import re
-
-@dataclass
-class ItemData:
-    title: str
-    offer_id: Optional[str] = None
-    qty: Optional[int] = None
-    unit_price: Optional[float] = None
-    sum: Optional[float] = None
-    seller: Optional[str] = None
-
+        if self.seller_id and not self.seller_link:
+            self.seller_link = (
+                f"https://allegro.pl/uzytkownik/{self.seller_id}"
+            )
 
 
 
@@ -104,9 +99,33 @@ class TextBlockSplitter:
 
 class SaleBlockParser:
     PL_MONTH_MAP = {
-        "stycznia": "01", "lutego": "02", "marca": "03", "kwietnia": "04",
-        "maja": "05", "czerwca": "06", "lipca": "07", "sierpnia": "08",
-        "września": "09", "października": "10", "listopada": "11", "grudnia": "12"
+        "stycznia": "01",
+        "lutego": "02",
+        "marca": "03",
+        "kwietnia": "04",
+        "maja": "05",
+        "czerwca": "06",
+        "lipca": "07",
+        "sierpnia": "08",
+        "września": "09",
+        "października": "10",
+        "listopada": "11",
+        "grudnia": "12"
+    }
+
+    PL_MONTH_NOMINATIVE = {
+        "stycznia": "styczeń",
+        "lutego": "luty",
+        "marca": "marzec",
+        "kwietnia": "kwiecień",
+        "maja": "maj",
+        "czerwca": "czerwiec",
+        "lipca": "lipiec",
+        "sierpnia": "sierpień",
+        "września": "wrzesień",
+        "października": "październik",
+        "listopada": "listopad",
+        "grudnia": "grudzień"
     }
 
     @staticmethod
@@ -117,9 +136,10 @@ class SaleBlockParser:
 
         day, month_pl, year, time = m.groups()
         month = SaleBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
+        month_nom = SaleBlockParser.PL_MONTH_NOMINATIVE.get(month_pl.lower())
         iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
 
-        return {"sale_date": iso, "sale_month": month_pl}
+        return {"sale_date": iso, "sale_month": month_nom.capitalize()}
 
 
 class PaymentBlockParser:
@@ -154,6 +174,20 @@ class OrderBlockParser:
 
 
 class RecipientBlockParser:
+    INVESTMENTS_SBL = {
+        "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
+        "Arkop": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
+        "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
+        "Biuro": "Rysia 1a / 102, 53-656 Wrocław",
+        "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
+        "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
+        "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
+        "Lewante": "Strachowicka 15 / Budowa, 54-512 Wrocław",
+        "Murapol": None,
+        "Sagaris": "Ernesta Maya 11 / budowa, 54-115 Wrocław",
+        "Spravia": None
+    }
+
     COMPANY_VARIANTS = [
         "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o."
     ]
@@ -175,6 +209,10 @@ class RecipientBlockParser:
                         addr = addr[len(c):].strip()
                         break
                 out["project_address"] = addr
+                for project_name, project_addr in RecipientBlockParser.INVESTMENTS_SBL.items():
+                    if project_addr and project_addr.lower() == addr.lower():
+                        out["project"] = project_name
+                        break
 
         m = re.search(r'\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text)
         if m:
@@ -198,12 +236,12 @@ class RecipientBlockParser:
 class OfferAllegroPayBusinessBlockParser:
 
     @staticmethod
-    def parse(offer_block: str) -> List[ItemData]:
+    def parse(offer_block: str) -> List[OrderItemData]:
         # Извлекаем seller (первое слово после "od ")
         seller_match = re.match(r'od (\S+)', offer_block)
         seller = seller_match.group(1) if seller_match else None
 
-        items: List[ItemData] = []
+        items: List[OrderItemData] = []
 
         # Ищем все товары в блоке
         # (название) (ID в скобках) (сумма) (qty × unit_price) — qty и unit_price опционально
@@ -215,10 +253,10 @@ class OfferAllegroPayBusinessBlockParser:
             title = m.group(1).strip()
             offer_id = m.group(2)
             sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
-            qty = int(m.group(4)) if m.group(4) else None
-            unit_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else None
+            qty = int(m.group(4)) if m.group(4) else 1
+            unit_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else sum_price
 
-            item = ItemData(
+            item = OrderItemData(
                 title=title,
                 offer_id=offer_id,
                 qty=qty,
@@ -233,46 +271,49 @@ class OfferAllegroPayBusinessBlockParser:
 
 
 
-class OrderBuilder:
+class ReportBuilder:
     @staticmethod
-    def build(*dicts) -> OrderData:
+    def build_allegro_order(*dicts) -> OrderData:
         merged = {}
         for d in dicts:
             merged.update(d)
 
         return OrderData(**merged)
+    
+    @staticmethod
+    def build_allegro_order_items(items: list[OrderItemData], order_dict: dict) -> list[OrderItemData]:
+        order_id = order_dict.get("allegro_order_id", "")
+        for item in items:
+            item.order = order_id
+        return items
 
     @staticmethod
-    def as_dict(order: OrderData) -> dict:
+    def order_as_dict(order: OrderData) -> dict:
         return asdict(order)
+    
+    @staticmethod
+    def order_items_as_list_dict(order_items: List[OrderItemData]) -> list[dict]:
+        return [asdict(item) for item in order_items]
 
 
 
-class AllegroOrderParser:
+class AllegroPayBusinessOrderParser:
 
     @staticmethod
-    def parse_order_info(html: str) -> OrderData:
+    def parse(html: str) -> tuple[OrderData, list[OrderItemData]]:
         clean = HtmlCleaner.extract_clean_text(html)
         blocks = TextBlockSplitter.split(clean)
 
         block1, block2, block3, block4, block5 = blocks
 
         sale = SaleBlockParser.parse(block1)
+        order_items = OfferAllegroPayBusinessBlockParser.parse(block2)
         payment = PaymentBlockParser.parse(block3)
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
 
-        result = OrderBuilder.build(sale, payment, order, recipient)
-        return OrderBuilder.as_dict(result)
-    
-    @staticmethod
-    def parse_offer_info(html: str) -> List[OfferData]:
-        clean = HtmlCleaner.extract_clean_text(html)
-        blocks = TextBlockSplitter.split(clean)
+        allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
+        allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
 
-        block1, block2, block3, block4, block5 = blocks
+        return allegro_order, allegro_order_items
 
-        offers = OfferAllegroPayBusinessBlockParser.parse(block2)
-        offers_dicts = [item.__dict__ for item in offers]
-
-        return offers_dicts
