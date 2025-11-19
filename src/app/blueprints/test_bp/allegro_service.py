@@ -10,13 +10,26 @@
 
 
 from dataclasses import dataclass, asdict
-from typing import Optional
+from typing import Optional, List
 import re
-from app.logs.logger import log_methods, logger
+from app.logs.logger import logger
 from bs4 import BeautifulSoup
 
-from app.logs.logger import log_methods
 
+@dataclass
+class OfferItemData:
+    title: str
+    offer_id: str
+    sum: float
+    qty: Optional[int] = None
+    unit_price: Optional[float] = None
+
+@dataclass
+class OfferData:
+    seller: str
+    item: OfferItemData
+    items_total: Optional[float] = None
+    with_delivery: Optional[float] = None
 
 @dataclass
 class OrderData:
@@ -36,6 +49,28 @@ class OrderData:
     seller_id: Optional[str] = None
     seller_phone: Optional[str] = None
     seller_email: Optional[str] = None
+
+
+
+from dataclasses import dataclass
+from typing import Optional, List
+import re
+
+from dataclasses import dataclass
+from typing import Optional, List
+import re
+
+@dataclass
+class ItemData:
+    title: str
+    offer_id: Optional[str] = None
+    qty: Optional[int] = None
+    unit_price: Optional[float] = None
+    sum: Optional[float] = None
+    seller: Optional[str] = None
+
+
+
 
 
 class HtmlCleaner:
@@ -160,123 +195,41 @@ class RecipientBlockParser:
         return out
 
 
-class OfferBlockParser:
-    """
-    Минимальный парсер блока offer_block.
-    Извлекает:
-        seller
-        items[]
-        items_total
-        with_delivery
-    """
-
-    # --- REGEX ---
-
-    # seller: строка начинается с "od {seller_name}"
-    SELLER_RE = re.compile(
-        r"^od\s+([^\s]+)", re.IGNORECASE
-    )
-
-    # item с количеством
-    ITEM_WITH_QTY_RE = re.compile(
-        r"""
-        (?P<title>.+?)                               # название
-        \s*\((?P<id>\d+)\)\s+                        # (offer_id)
-        (?P<sum>[\d,]+)\s*zł\s+                      # сумма
-        (?P<qty>\d+)\s*×\s*(?P<unit>[\d,]+)\s*zł     # qty × unit
-        """,
-        re.VERBOSE
-    )
-
-    # item без количества
-    ITEM_SINGLE_RE = re.compile(
-        r"""
-        (?P<title>.+?)                               # название
-        \s*\((?P<id>\d+)\)\s+                        # (offer_id)
-        (?P<sum>[\d,]+)\s*zł(?!\s+\d+\s*×)           # сумма, без qty ×
-        """,
-        re.VERBOSE
-    )
-
-    # итоговые суммы
-    TOTALS_RE = re.compile(
-        r"RAZEM\s+([\d,]+)\s*zł\s+([\d,]+)\s*zł",
-        re.IGNORECASE
-    )
-
-    # Метка начала доставки
-    DELIVERY_MARK = "Metoda dostawy"
-
-    # ----------------------------------------------------
+class OfferAllegroPayBusinessBlockParser:
 
     @staticmethod
-    def _to_float(value: str) -> float:
-        """Польский формат 419,70 → float 419.70"""
-        return float(value.replace(",", ".").replace(" ", ""))
+    def parse(offer_block: str) -> List[ItemData]:
+        # Извлекаем seller (первое слово после "od ")
+        seller_match = re.match(r'od (\S+)', offer_block)
+        seller = seller_match.group(1) if seller_match else None
 
-    @staticmethod
-    def parse(block: str) -> dict:
-        """
-        Основной метод парсинга одного offer_block.
-        """
-        block = block.strip()
+        items: List[ItemData] = []
 
-        # ---------- SELLER ----------
-        seller_match = OfferBlockParser.SELLER_RE.match(block)
-        if not seller_match:
-            raise ValueError("Seller name not found in offer_block")
-        seller = seller_match.group(1)
+        # Ищем все товары в блоке
+        # (название) (ID в скобках) (сумма) (qty × unit_price) — qty и unit_price опционально
+        item_pattern = re.compile(
+            r'od\s+\S+\s+(.*?)\s+\((\d+)\)\s+([\d\s,]+) zł(?: (\d+) × ([\d\s,]+) zł)?'
+        )
 
-        # ---------- SPLIT BLOCK ----------
-        # отделяем товары (до Metoda dostawy)
-        delivery_pos = block.find(OfferBlockParser.DELIVERY_MARK)
-        if delivery_pos == -1:
-            raise ValueError("Delivery section not found in offer_block")
+        for m in item_pattern.finditer(offer_block):
+            title = m.group(1).strip()
+            offer_id = m.group(2)
+            sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
+            qty = int(m.group(4)) if m.group(4) else None
+            unit_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else None
 
-        goods_text = block[:delivery_pos]
-        totals_text = block  # в totals ищем глобально
+            item = ItemData(
+                title=title,
+                offer_id=offer_id,
+                qty=qty,
+                unit_price=unit_price,
+                sum=sum_price,
+                seller=seller
+            )
+            items.append(item)
 
-        items = []
+        return items
 
-        # ---------- ITEMS WITH QTY ----------
-        for m in OfferBlockParser.ITEM_WITH_QTY_RE.finditer(goods_text):
-            items.append({
-                "title": m.group("title").strip(),
-                "offer_id": m.group("id"),
-                "sum": OfferBlockParser._to_float(m.group("sum")),
-                "qty": int(m.group("qty")),
-                "unit_price": OfferBlockParser._to_float(m.group("unit")),
-            })
-
-        # ---------- ITEMS WITHOUT QTY ----------
-        for m in OfferBlockParser.ITEM_SINGLE_RE.finditer(goods_text):
-            # исключить те, что уже найдены с qty
-            if any(m.group("id") == it["offer_id"] for it in items):
-                continue
-
-            items.append({
-                "title": m.group("title").strip(),
-                "offer_id": m.group("id"),
-                "sum": OfferBlockParser._to_float(m.group("sum")),
-                "qty": None,
-                "unit_price": None,
-            })
-
-        # ---------- TOTALS ----------
-        totals = OfferBlockParser.TOTALS_RE.search(totals_text)
-        if not totals:
-            raise ValueError("Totals not found in offer_block")
-
-        items_total = OfferBlockParser._to_float(totals.group(1))
-        with_delivery = OfferBlockParser._to_float(totals.group(2))
-
-        # ---------- RESULT ----------
-        return {
-            "seller": seller,
-            "items": items,
-            "items_total": items_total,
-            "with_delivery": with_delivery,
-        }
 
 
 
@@ -294,20 +247,32 @@ class OrderBuilder:
         return asdict(order)
 
 
+
 class AllegroOrderParser:
 
     @staticmethod
-    def parse(html: str) -> OrderData:
+    def parse_order_info(html: str) -> OrderData:
         clean = HtmlCleaner.extract_clean_text(html)
         blocks = TextBlockSplitter.split(clean)
 
         block1, block2, block3, block4, block5 = blocks
 
         sale = SaleBlockParser.parse(block1)
-        offers = OfferBlockParser.parse(block2)
         payment = PaymentBlockParser.parse(block3)
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
 
-        logger.debug(offers)
-        return OrderBuilder.build(sale, payment, order, recipient)
+        result = OrderBuilder.build(sale, payment, order, recipient)
+        return OrderBuilder.as_dict(result)
+    
+    @staticmethod
+    def parse_offer_info(html: str) -> List[OfferData]:
+        clean = HtmlCleaner.extract_clean_text(html)
+        blocks = TextBlockSplitter.split(clean)
+
+        block1, block2, block3, block4, block5 = blocks
+
+        offers = OfferAllegroPayBusinessBlockParser.parse(block2)
+        offers_dicts = [item.__dict__ for item in offers]
+
+        return offers_dicts
