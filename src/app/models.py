@@ -5,6 +5,45 @@ from datetime import datetime
 
 
 @dataclass
+class OrderItemData:
+    item_name: str
+    item_id: Optional[str] = None
+    product_quantity: Optional[int] = None
+    item_price: Optional[float] = None
+    # sum: Optional[float] = None
+    seller_id: Optional[str] = None
+    allegro_order_id: Optional[str] = None
+    item_link: Optional[str] = None
+    delivery_id: Optional[str] = None
+    delivery_address: Optional[str] = None
+    delivery_date: Optional[str] = None
+
+@dataclass
+class OrderData:
+    message_id: Optional[str] = None
+    sale_date: Optional[str] = None
+    sale_month: Optional[str] = None
+
+    payment_summ: Optional[float] = None
+    paymen_term: Optional[str] = None
+    allegro_payment_id: Optional[str] = None
+
+    allegro_order_id: Optional[str] = None
+    worker: Optional[str] = None
+    project_address: Optional[str] = None
+    project_name: Optional[str] = None
+    worker_phone: Optional[str] = None
+
+    seller_id: Optional[str] = None
+    seller_phone: Optional[str] = None
+    seller_email: Optional[str] = None
+
+    allegro_order_link: Optional[str] = None
+    seller_link: Optional[str] = None
+    has_invoice: bool = False
+    invoice_link: Optional[str] = None
+
+@dataclass
 class ForBuildInvoiceItem:
     """Одна строка из таблицы товаров"""
     lp: str
