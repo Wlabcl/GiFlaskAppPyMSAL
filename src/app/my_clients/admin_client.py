@@ -166,6 +166,47 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан текстовый столбец: {resp}")
         return resp
+# ???
+    def add_field_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
+        """
+        Добавляет site column в список, если он там отсутствует.
+
+        :param site_id: ID сайта
+        :param list_id: ID списка
+        :param field_id: ID site column
+        :return: JSON ответа API
+        """
+
+        check_url = (
+            f"/{self.resource()}/{site_id}/lists/{list_id}/columns"
+            f"?$filter=id eq '{internal_name}'"
+        )
+
+        check_resp = self.get(check_url)
+
+        if check_resp.status_code != 200:
+            logger.error(f"Ошибка при проверке наличия поля '{internal_name}': '{field_id}': {check_resp.text}")
+            return {"error": check_resp.text}
+
+        existing = check_resp.json().get("value", [])
+
+        if existing:
+            logger.info(f"Поле '{internal_name}': '{field_id}' уже существует в списке. Пропуск.")
+            return existing
+
+        url = f"/{self.resource()}/{site_id}/lists/{list_id}/columns/$ref"
+        body = {"@odata.id": f"{self.base_url}/{self.resource()}/{site_id}/columns/{field_id}"}
+        response = self.post(url, json=body)
+
+        if response.status_code in (200, 201, 204):
+            logger.info(f"Поле '{field_id}' успешно добавлено в список.")
+            logger.debug(f"response: {response}")
+            # после добавления Graph не возвращает объект столбца → читаем его снова
+            get_added = self.get(check_url).json().get("value", [])
+            return get_added[0] if get_added else {"result": "added"}
+        else:
+            logger.error(f"Ошибка при добавлении поля '{field_id}': {response.text}")
+            return {"error": response.text}
 
     def create_site_column_text(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
         payload = {
@@ -227,47 +268,20 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан столбец даты: {resp}")
         return resp
-# ???
-    def add_field_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
-        """
-        Добавляет site column в список, если он там отсутствует.
 
-        :param site_id: ID сайта
-        :param list_id: ID списка
-        :param field_id: ID site column
-        :return: JSON ответа API
-        """
-
-        check_url = (
-            f"/{self.resource()}/{site_id}/lists/{list_id}/columns"
-            f"?$filter=id eq '{internal_name}'"
-        )
-
-        check_resp = self.get(check_url)
-
-        if check_resp.status_code != 200:
-            logger.error(f"Ошибка при проверке наличия поля '{internal_name}': '{field_id}': {check_resp.text}")
-            return {"error": check_resp.text}
-
-        existing = check_resp.json().get("value", [])
-
-        if existing:
-            logger.info(f"Поле '{internal_name}': '{field_id}' уже существует в списке. Пропуск.")
-            return existing
-
-        url = f"/{self.resource()}/{site_id}/lists/{list_id}/columns/$ref"
-        body = {"@odata.id": f"{self.base_url}/{self.resource()}/{site_id}/columns/{field_id}"}
-        response = self.post(url, json=body)
-
-        if response.status_code in (200, 201, 204):
-            logger.info(f"Поле '{field_id}' успешно добавлено в список.")
-            logger.debug(f"response: {response}")
-            # после добавления Graph не возвращает объект столбца → читаем его снова
-            get_added = self.get(check_url).json().get("value", [])
-            return get_added[0] if get_added else {"result": "added"}
-        else:
-            logger.error(f"Ошибка при добавлении поля '{field_id}': {response.text}")
-            return {"error": response.text}
+    def create_site_column_boolean(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "boolean": {}
+        }
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан булев столбец: {resp}")
+        return resp
 
 # Основные методы
     def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
@@ -287,6 +301,7 @@ class AdminClientSPO(GraphBaseClient):
             "multiline_text": self.create_site_column_multiline_text,
             "number": self.create_site_column_number,
             "dateTime": self.create_site_column_datetime,
+            "boolean": self.create_site_column_boolean,
         }
 
         created = []
@@ -342,7 +357,6 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_site_columns(self, site_id: str):
         return self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
-
 # Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
         url_name = url_name.strip().lower()
