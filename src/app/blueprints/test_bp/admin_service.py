@@ -275,7 +275,7 @@ class AdminClientService:
             ("multiline_text", "allegro_order_link", "Adres Url", "", "_invoice_meta"),
             ("multiline_text", "messages_attachment_id", "Id załącznika wiadomości", "", "_invoice_meta"),
         ]
-        allegro_order_info = [
+        allegro_order_item_info = [
             ("text", "product_id", "Produkt", "", "_order_meta"),
             ("text", "name_id", "Nazwa produktu", "", "_order_meta"),
             ("text", "seller_id", "Sprzedawca", "", "_order_meta"),
@@ -283,8 +283,24 @@ class AdminClientService:
             ("number", "product_quantity", "Ilość", "", "_order_meta"),
             ("number", "product_price", "Cena", "", "_order_meta"),
         ]
-        allegro_invoice_info = [
-            (),
+        allegro_order_info = [
+            ("multiline_text", "message_id", "message_id", "", "_order_meta"),
+            ("multiline_text", "allegro_order_link", "Order Url", "", "_order_meta"),
+            ("multiline_text", "allegro_payment_link", "Płatność Url", "", "_order_meta"),
+            ("text", "allegro_order_id", "Numer zamówienia", "", "_order_meta"),
+            ("text", "allegro_payment_id", "Numer płatności", "", "_order_meta"),
+            ("text", "project_address", "Adres budowy", "", "_order_meta"),
+            ("text", "project_name", "Nazwa inwestycji", "", "_order_meta"),
+            ("text", "sale_month", "Miesiąc", "", "_order_meta"),
+            ("text", "seller_email", "Mail Sprzedawcy", "", "_order_meta"),
+            ("text", "seller_id", "seller_id", "", "_order_meta"),
+            ("text", "seller_phone", "Telefon Sprzedawcy", "", "_order_meta"),
+            ("text", "worker", "Pracownik", "", "_order_meta"),
+            ("text", "worker_phone", "Telefon Pracownika", "", "_order_meta"),
+            ("dateTime", "paymen_term", "Termin płatności", "", "_order_meta"),
+            ("dateTime", "sale_date", "Data sprzedaży", "", "_order_meta"),
+            ("number", "payment_summ", "Kwota płatności", "", "_order_meta"),
+            ("bool", "has_invoice", "has_invoice", "", "_order_meta"),
         ]
         created_fields = self.client.create_invoice_base_site_columns(invoice_columns, site_id)
         for field in created_fields:
