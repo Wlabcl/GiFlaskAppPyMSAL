@@ -1,70 +1,9 @@
-# AllegroOrderParser      <-- фасад, точка входа
-#     ├── HtmlCleaner
-#     ├── TextBlockSplitter
-#     ├── BlockParsers
-#     │      ├── SaleBlockParser
-#     │      ├── PaymentBlockParser
-#     │      ├── OrderBlockParser
-#     │      └── RecipientBlockParser
-#     └── OrderBuilder     <-- собирает final dataclass
-
-
 from dataclasses import dataclass, asdict
 from typing import Optional, List
 import re
 from bs4 import BeautifulSoup
 
-
-@dataclass
-class OrderItemData:
-    title: str
-    offer_id: Optional[str] = None
-    qty: Optional[int] = None
-    unit_price: Optional[float] = None
-    sum: Optional[float] = None
-    seller: Optional[str] = None
-    order: Optional[str] = None
-    title_link: Optional[str] = None
-
-    def __post_init__(self):
-        if self.offer_id and not self.title_link:
-            self.title_link = (
-                f"https://allegro.pl/oferta/{self.offer_id}"
-            )
-
-@dataclass
-class OrderData:
-    sale_date: Optional[str] = None
-    sale_month: Optional[str] = None
-
-    payment_summ: Optional[float] = None
-    paymen_term: Optional[str] = None
-    allegro_payment_id: Optional[str] = None
-
-    allegro_order_id: Optional[str] = None
-    worker: Optional[str] = None
-    project_address: Optional[str] = None
-    project: Optional[str] = None
-    worker_phone: Optional[str] = None
-
-    seller_id: Optional[str] = None
-    seller_phone: Optional[str] = None
-    seller_email: Optional[str] = None
-
-    allegro_order_link: Optional[str] = None
-    seller_link: Optional[str] = None
-
-    def __post_init__(self):
-        if self.allegro_order_id and not self.allegro_order_link:
-            self.allegro_order_link = (
-                f"https://allegro.pl/moje-allegro/zakupy/kupione/{self.allegro_order_id}"
-            )
-
-        if self.seller_id and not self.seller_link:
-            self.seller_link = (
-                f"https://allegro.pl/uzytkownik/{self.seller_id}"
-            )
-
+from app.models import OrderData, OrderItemData
 
 
 
@@ -170,7 +109,7 @@ class OrderBlockParser:
     @staticmethod
     def parse(text: str) -> dict:
         m = re.search(r'Tytuł przelewu ([\w-]+)', text)
-        return {"allegro_order_id": m.group(1)} if m else {}
+        return {"allegro_order_id": m.group(1), "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1)}"} if m else {}
 
 
 class RecipientBlockParser:
@@ -211,7 +150,7 @@ class RecipientBlockParser:
                 out["project_address"] = addr
                 for project_name, project_addr in RecipientBlockParser.INVESTMENTS_SBL.items():
                     if project_addr and project_addr.lower() == addr.lower():
-                        out["project"] = project_name
+                        out["project_name"] = project_name
                         break
 
         m = re.search(r'\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text)
@@ -221,6 +160,7 @@ class RecipientBlockParser:
         m = re.search(r'Dane sprzedającego\s+([A-Za-z0-9\-]+)', text)
         if m:
             out["seller_id"] = m.group(1)
+            out["seller_link"] = f"https://allegro.pl/uzytkownik/{m.group(1)}"
 
         m = re.search(r'Dane sprzedającego.*?\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text, re.DOTALL)
         if m:
@@ -233,39 +173,88 @@ class RecipientBlockParser:
         return out
 
 
+class DeliveryBlockParser:
+    @staticmethod
+    def parse(offer_block: str) -> dict:
+        """
+        Извлекает информацию о доставке из блока оффера.
+        Возвращает словарь:
+        {
+            "delivery_id": "Allegro One Box",
+            "delivery_address": "Canaletta 4",
+            "delivery_date": "sob. 8 mar. w punkcie"
+        }
+        """
+        m = re.search(r'Metoda dostawy\s*(.*?)\s*Przejdź do Szczegółów zakupu', offer_block, re.DOTALL)
+        if not m:
+            return {}
+
+        delivery_text = " ".join(m.group(1).split())
+
+        if delivery_text.startswith("Kurier,"):
+            # delivery_id — первая часть "Kurier, DPD"
+            delivery_id_match = re.match(r'(Kurier, [^,]+)', delivery_text)
+            delivery_id = delivery_id_match.group(1) if delivery_id_match else "Kurier"
+
+            # delivery_address — всё после delivery_id до первой цифры включительно
+            addr_match = re.search(rf'{re.escape(delivery_id)},?\s*(.*?\d+)', delivery_text)
+            delivery_address = addr_match.group(1).strip() if addr_match else None
+
+        else:
+            delivery_id_match = re.match(r'([^,]+)', delivery_text)
+            delivery_address_match = re.search(r',\s*([^0-9]+[0-9]*)', delivery_text)
+            delivery_address = delivery_address_match.group(1).strip() if delivery_address_match else None
+        delivery_id = delivery_id_match.group(1).strip() if delivery_id_match else None
+
+        delivery_date_match = re.search(r'Przewidywany czas dostawy\s*(.*)', delivery_text)
+        delivery_date = delivery_date_match.group(1).strip() if delivery_date_match else None
+
+        return {
+            "delivery_id": delivery_id,
+            "delivery_address": delivery_address,
+            "delivery_date": delivery_date
+        }
+
+
 class OfferAllegroPayBusinessBlockParser:
 
     @staticmethod
     def parse(offer_block: str) -> List[OrderItemData]:
-        # Извлекаем seller (первое слово после "od ")
+        # Продавец — всегда одно слово после "od "
         seller_match = re.match(r'od (\S+)', offer_block)
-        seller = seller_match.group(1) if seller_match else None
+        seller_id = seller_match.group(1) if seller_match else None
 
         items: List[OrderItemData] = []
 
-        # Ищем все товары в блоке
-        # (название) (ID в скобках) (сумма) (qty × unit_price) — qty и unit_price опционально
+        # Находим все товары: название + (ID) + сумма + (опционально product_quantity × item_price)
         item_pattern = re.compile(
-            r'od\s+\S+\s+(.*?)\s+\((\d+)\)\s+([\d\s,]+) zł(?: (\d+) × ([\d\s,]+) zł)?'
+            r'([A-Z].+?)\s+\((\d+)\)\s+([\d\s,]+) zł(?: (\d+) × ([\d\s,]+) zł)?'
         )
 
+        delivery_info = DeliveryBlockParser.parse(offer_block)
+
         for m in item_pattern.finditer(offer_block):
-            title = m.group(1).strip()
-            offer_id = m.group(2)
+            item_name = m.group(1).strip()
+            item_id = m.group(2)
             sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
-            qty = int(m.group(4)) if m.group(4) else 1
-            unit_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else sum_price
+            product_quantity = int(m.group(4)) if m.group(4) else 1
+            item_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else sum_price
 
             item = OrderItemData(
-                title=title,
-                offer_id=offer_id,
-                qty=qty,
-                unit_price=unit_price,
-                sum=sum_price,
-                seller=seller
+                item_name=item_name,
+                item_id=item_id,
+                product_quantity=product_quantity,
+                item_price=item_price,
+                # sum=sum_price,
+                seller_id=seller_id,
+                **delivery_info,
             )
-            items.append(item)
 
+            # Можно сразу формировать ссылку на товар
+            item.item_link = f"https://allegro.pl/oferta/{item_id}"
+
+            items.append(item)
+            
         return items
 
 
@@ -284,7 +273,7 @@ class ReportBuilder:
     def build_allegro_order_items(items: list[OrderItemData], order_dict: dict) -> list[OrderItemData]:
         order_id = order_dict.get("allegro_order_id", "")
         for item in items:
-            item.order = order_id
+            item.allegro_order_id = order_id
         return items
 
     @staticmethod

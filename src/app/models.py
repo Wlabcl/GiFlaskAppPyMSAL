@@ -8,7 +8,7 @@ from datetime import datetime
 class OrderItemData:
     item_name: str
     item_id: Optional[str] = None
-    product_quantity: Optional[int] = None
+    item_quantity: Optional[int] = None
     item_price: Optional[float] = None
     # sum: Optional[float] = None
     seller_id: Optional[str] = None
