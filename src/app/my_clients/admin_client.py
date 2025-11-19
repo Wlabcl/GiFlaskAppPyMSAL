@@ -431,18 +431,16 @@ class AdminClientSPO(GraphBaseClient):
     # TODO: изменить имя только если нет совподения по полу списка "messages_attachment_id" как +1
     def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
         """Загружает вложение в SharePoint, если его ещё нет."""
-        name, ext = os.path.splitext(attachment.name)
-        filename = f"{name}_{attachment.attachment_id}{ext}"
         content = base64.b64decode(attachment.contentBytes)
 
         folder_path = folder_path.strip("/") if folder_path else ""
         base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
-        file_path = f"{base_endpoint}/{filename}"
+        file_path = f"{base_endpoint}/{attachment.name}"
 
         check_endpoint = f"{file_path}"
         resp = self.get(f"{check_endpoint}")
         if resp.status_code == 200:
-            logger.debug(f"Файл '{filename}' уже существует.")
+            logger.debug(f"Имя файла уже существует: '{attachment.name}'")
             return resp.json()
         elif resp.status_code == 404:
             upload_endpoint = f"{file_path}:/content"

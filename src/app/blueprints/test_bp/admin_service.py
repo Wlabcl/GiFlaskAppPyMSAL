@@ -1,25 +1,13 @@
 from app.logs.logger import log_methods, logger
 from app.my_clients import AdminClientSPO
 from app.models import Message
-from .allegro_service import AllegroOrderParser
+from .allegro_service import AllegroPayBusinessOrderParser, ReportBuilder
 
 import datetime
 from bs4 import BeautifulSoup
 
 
-inwestycji_sbl = {
-    "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
-    "Arkop": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
-    "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
-    "Biuro": "Rysia 1a / 102, 53-656 Wrocław",
-    "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
-    "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
-    "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
-    "Lewante": "Strachowicka 15 / Budowa, 54-512 Wrocław",
-    "Murapol": "None",
-    "Sagaris": "Ernesta Maya 11 / budowa, 54-115 Wrocław",
-    "Spravia": "None"
-  }
+
 
 polish_months = {
         "stycznia": 1,
@@ -52,14 +40,14 @@ def get_invoice_columns(raw_html: str) -> dict:
     else:
         return {
             "allegro_order_id": "allegro_order_id",
-            "allegro_order_link": "allegro_order_link",
-            "sale_date": "2020-01-01T00:00:00Z"
+            # "allegro_order_link": "allegro_order_link",
+            # "sale_date": "2020-01-01T00:00:00Z"
         }
         
     return {
         "allegro_order_id": allegro_order_id,
-        "allegro_order_link": allegro_order_link,
-        "sale_date": iso_date
+        # "allegro_order_link": allegro_order_link,
+        # "sale_date": iso_date
     }
 
 def merge_by_order_id(sp_items: list[dict], allegro_orders: list[dict]) -> list[dict]:
@@ -98,14 +86,26 @@ class AdminClientService:
         year =2025
         month = 3
         f_sender = "powiadomienia@allegro.pl"
+        order_subject_startswith = "Kupiłeś i zapłaciłeś"
+        invoice_subject_startswith = "Tw"
 
-        messages_list = self.client.get_messages_with_attachments(
+        order_messages_list = self.client.get_allegro_order_messages(
             user_id=user,
             year=year,
             month=month,
             sender=f_sender,
+            subject_startswith=order_subject_startswith
         )
-        order_data = self.run_build_allegro_order_report(messages_list)
+        
+        invoice_messages_list = self.client.get_allegro_order_messages(
+            user_id=user,
+            year=year,
+            month=month,
+            sender=f_sender,
+            subject_startswith=order_subject_startswith
+        )
+
+        order_data = self.run_parse_allegro_order_messages(order_messages_list)
 
         return order_data
 
@@ -119,8 +119,8 @@ class AdminClientService:
         self.client.set_resource("sites")
         site_id = self.client.find_site_by_name("faktury").get("id")
         drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
-        drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
-        list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
+        # drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+        # list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
 
         for month in range(1, 13):
             logger.debug(month)
@@ -128,13 +128,13 @@ class AdminClientService:
             messages_list = self.client.get_messages_with_attachments(
                 user_id=user,
                 year=year,
-                month=3,
+                month=month,
                 sender=f_sender,
             )
-            # resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
+            resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
             # time.sleep(30)
-            resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
-            # data.append({f"resp1 - {month}": resp1, f"resp2 - {month}": resp2})
+            # resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
+            data.append({f"resp1 - {month}": resp1})
             # break
 
         return data
@@ -143,12 +143,10 @@ class AdminClientService:
         data = []
 
         for msg in messages_list:
-            if not msg.subject.startswith("Tw"):
-                continue
-
             body_content = msg.body.content
             if not body_content:
-                logger.debug(f"run_build_allegro_invoice_report not body_content: {msg.message_id}")
+                logger.debug(f"no body_content: {msg.message_id}")
+            # TODO: перенести в AllegroPayBusinessOrderParser
             invoice_columns = get_invoice_columns(body_content)
             
 
@@ -157,8 +155,8 @@ class AdminClientService:
                 file_id = upload_resp.get("id")
                 fields={
                     "allegro_order_id": invoice_columns.get("allegro_order_id"),
-                    "allegro_order_link": invoice_columns.get("allegro_order_link"),
-                    "sale_date": invoice_columns.get("sale_date"),
+                    # "allegro_order_link": invoice_columns.get("allegro_order_link"),
+                    # "sale_date": invoice_columns.get("sale_date"),
                     "messages_attachment_id": attachment.attachment_id
                 }
                 resp = self.client.update_library_item(
@@ -173,46 +171,26 @@ class AdminClientService:
 
         return data
 
-    def run_build_allegro_order_report(self, messages_list: list[Message]):
-        data: list[dict] = []
+    def run_parse_allegro_order_messages(self, messages_list: list[Message]) -> dict[list[dict], list[dict]]:
+        order_data: list[dict] = []
+        order_items_data: list[dict] = []
         for msg in messages_list:
-            if not msg.subject.endswith("Allegro Pay Business"):
+            if msg.subject.endswith("Allegro Pay Business"):
+                body_content = msg.body.content
+                if not body_content:
+                    logger.debug(f"no body_content: {msg.message_id}")
+                order, order_items = AllegroPayBusinessOrderParser.parse(body_content)
+                order.message_id = msg.message_id
+                o = ReportBuilder.order_as_dict(order)
+                o_i = ReportBuilder.order_items_as_list_dict(order_items)
+
+                order_data.append(o)
+                order_items_data.extend(o_i)
+            else:
+                # TODO: добавть OtherAllegroOrderParser
                 continue
-
-            body_content = msg.body.content
-            offers_result = AllegroOrderParser.parse_offer_info(body_content)
-
-            result_orders = AllegroOrderParser.parse_order_info(body_content)
-            data.append({"offers_result": offers_result, "result_orders": result_orders})
-
-# {
-#       "offers_result": [
-#         {
-#           "offer_id": "13974333453",
-#           "qty": 10,
-#           "seller": "PaintMouse",
-#           "sum": 649.0,
-#           "title": "G\u0141OWICA TARCZA DIAMENTOWA SZLIFOWANIE BETON 125 MM",
-#           "unit_price": 64.9
-#         }
-#       ],
-#       "result_orders": {
-#         "allegro_order_id": "30cb6650-f83b-11ef-b50b-abc56d198f52",
-#         "allegro_payment_id": "31189cc5-f83b-11ef-85fa-018a056aa4d3",
-#         "paymen_term": "2025-04-02T00:00:00Z",
-#         "payment_summ": 649.0,
-#         "project_address": "Unii Lubelskiej 6 / budowa, 61-249 Pozna\u0144",
-#         "sale_date": "2025-03-03T15:39:00Z",
-#         "sale_month": "marca",
-#         "seller_email": "e93hlp8f4k@allegromail.pl",
-#         "seller_id": "PaintMouse",
-#         "seller_phone": "513 767 613",
-#         "worker": "Pavel Yatsuk",
-#         "worker_phone": "576 525 613"
-#       }
-#     }
         
-        return data
+        return {"order_data": order_data, "order_items_data": order_items_data}
 
     def run_add_order_data_to_list_and_drive(self, site_id: str, drive_list_id: str, list_id: str, messages_list: list[Message]):
         data = []
@@ -262,31 +240,33 @@ class AdminClientService:
 
         site_id = self.client.find_site_by_name("faktury").get("id")
         list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
-        invoice_columns = [
+        allegro_invoice_info = [
+            ("multiline_text", "allegro_order_link", "Order Url", "", "_invoice_meta"),
+            ("multiline_text", "messages_attachment_id", "messages_attachment_id", "", "_invoice_meta"),
             ("text", "allegro_order_id", "Numer zamówienia", "", "_invoice_meta"),
             ("text", "allegro_payment_id", "Numer płatności", "", "_invoice_meta"),
-            ("text", "project_address", "Adres budowy", "", "_invoice_meta"),
-            #
+            ("text", "project_name", "Nazwa inwestycji", "", "_order_meta"),
             ("number", "payment_summ", "Kwota płatności", "", "_invoice_meta"),
-            #
             ("dateTime", "sale_date", "Data sprzedaży", "", "_invoice_meta"),
             ("dateTime", "payment_term", "Termin płatności", "", "_invoice_meta"),
-            #
-            ("multiline_text", "allegro_order_link", "Adres Url", "", "_invoice_meta"),
-            ("multiline_text", "messages_attachment_id", "Id załącznika wiadomości", "", "_invoice_meta"),
         ]
         allegro_order_item_info = [
-            ("text", "product_id", "Produkt", "", "_order_meta"),
-            ("text", "name_id", "Nazwa produktu", "", "_order_meta"),
-            ("text", "seller_id", "Sprzedawca", "", "_order_meta"),
-            #
-            ("number", "product_quantity", "Ilość", "", "_order_meta"),
-            ("number", "product_price", "Cena", "", "_order_meta"),
+            ("multiline_text", "item_link", "Produkt Url", "", "_order_item_meta"),
+            ("text", "allegro_order_id", "Numer zamówienia", "", "_order_item_meta"),
+            ("text", "delivery_address", "Adres doctawy", "", "_order_item_meta"),
+            ("text", "delivery_date", "Data doctawy", "", "_order_item_meta"),
+            ("text", "delivery_id", "Dostawca", "", "_order_item_meta"),
+            ("text", "item_id", "item_id", "", "_order_item_meta"),
+            ("text", "item_name", "Nazwa produktu", "", "_order_item_meta"),
+            ("text", "seller_id", "Sprzedawca", "", "_order_item_meta"),
+            ("number", "item_quantity", "Ilość", "", "_order_item_meta"),
+            ("number", "item_price", "Cena", "", "_order_item_meta"),
         ]
         allegro_order_info = [
             ("multiline_text", "message_id", "message_id", "", "_order_meta"),
             ("multiline_text", "allegro_order_link", "Order Url", "", "_order_meta"),
-            ("multiline_text", "allegro_payment_link", "Płatność Url", "", "_order_meta"),
+            ("multiline_text", "seller_link", "Sprzedawca Url", "", "_order_meta"),
+            ("multiline_text", "invoice_link", "Faktura Url", "", "_order_meta"),
             ("text", "allegro_order_id", "Numer zamówienia", "", "_order_meta"),
             ("text", "allegro_payment_id", "Numer płatności", "", "_order_meta"),
             ("text", "project_address", "Adres budowy", "", "_order_meta"),
@@ -297,7 +277,7 @@ class AdminClientService:
             ("text", "seller_phone", "Telefon Sprzedawcy", "", "_order_meta"),
             ("text", "worker", "Pracownik", "", "_order_meta"),
             ("text", "worker_phone", "Telefon Pracownika", "", "_order_meta"),
-            ("dateTime", "paymen_term", "Termin płatności", "", "_order_meta"),
+            ("dateTime", "payment_term", "Termin płatności", "", "_order_meta"),
             ("dateTime", "sale_date", "Data sprzedaży", "", "_order_meta"),
             ("number", "payment_summ", "Kwota płatności", "", "_order_meta"),
             ("bool", "has_invoice", "has_invoice", "", "_order_meta"),
