@@ -37,8 +37,8 @@ def create_app():
             'layout.html',
             url_pref={
                 'Test': '/test_bp',
-                'Admin': '/admin',
-                'Auto': '/auto'
+                # 'Admin': '/admin',
+                # 'Auto': '/auto'
             },
         )
     
