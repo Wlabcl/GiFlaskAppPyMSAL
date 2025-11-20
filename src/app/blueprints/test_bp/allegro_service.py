@@ -96,7 +96,7 @@ class PaymentBlockParser:
         if m:
             d, month_pl, y = re.match(r'(\d{1,2}) (\w+) (\d{4})', m.group(1)).groups()
             mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
-            out["paymen_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
+            out["payment_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
 
         m = re.search(r'Numer płatności ([\w-]+)', text)
         if m:
@@ -226,7 +226,7 @@ class OfferAllegroPayBusinessBlockParser:
 
         items: List[OrderItemData] = []
 
-        # Находим все товары: название + (ID) + сумма + (опционально product_quantity × item_price)
+        # Находим все товары: название + (ID) + сумма + (опционально item_quantity × item_price)
         item_pattern = re.compile(
             r'([A-Z].+?)\s+\((\d+)\)\s+([\d\s,]+) zł(?: (\d+) × ([\d\s,]+) zł)?'
         )
@@ -237,13 +237,13 @@ class OfferAllegroPayBusinessBlockParser:
             item_name = m.group(1).strip()
             item_id = m.group(2)
             sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
-            product_quantity = int(m.group(4)) if m.group(4) else 1
+            item_quantity = int(m.group(4)) if m.group(4) else 1
             item_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else sum_price
 
             item = OrderItemData(
                 item_name=item_name,
                 item_id=item_id,
-                product_quantity=product_quantity,
+                item_quantity=item_quantity,
                 item_price=item_price,
                 # sum=sum_price,
                 seller_id=seller_id,
