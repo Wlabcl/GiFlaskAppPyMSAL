@@ -1,6 +1,7 @@
 from dataclasses import dataclass, asdict
 from typing import Optional, List
 import re
+from venv import logger
 from bs4 import BeautifulSoup
 
 from app.models import OrderData, OrderItemData
@@ -293,6 +294,14 @@ class AllegroPayBusinessOrderParser:
         clean = HtmlCleaner.extract_clean_text(html)
         blocks = TextBlockSplitter.split(clean)
 
+# TODO: добавить проверку на устойчивость
+        if not len(blocks) == 5:
+            logger.debug(f"Clean text: {clean}")
+            for block in blocks:
+                logger.debug(f"Split text: {block}")
+            return None, None, html
+            
+
         block1, block2, block3, block4, block5 = blocks
 
         sale = SaleBlockParser.parse(block1)
@@ -304,5 +313,5 @@ class AllegroPayBusinessOrderParser:
         allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
         allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
 
-        return allegro_order, allegro_order_items
+        return allegro_order, allegro_order_items, None
 
