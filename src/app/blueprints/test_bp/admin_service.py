@@ -161,7 +161,7 @@ class AdminClientService:
 
     def main(self):
         user = "v.pivavarchyk@sblgroup.pl"
-        start_year = 2024
+        start_year = 2025
         end_year = 2025
         f_sender = "powiadomienia@allegro.pl"
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
