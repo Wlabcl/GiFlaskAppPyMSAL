@@ -185,13 +185,13 @@ class AdminClientService:
                 order_report = self.run_build_allegro_order_report(order_messages_list)
                 order = order_report.get("order_data")
                 resp = self.client.add_list_items(site_id, list_id, [order])
-                logger.debug(f"loaded messages count: {order_messages_list}")
+                logger.debug(f"loaded messages count: {len(order_messages_list)}")
                 logger.debug(f"{year}-{month}")
                 logger.debug(f"loaded orders count: {len(order)}")
                 logger.debug(f"uploaded orders count:{len(resp)}")
                 data.append(resp)
 
-        return len(data)
+        return {"count": len(data), "resp": data}
 
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
