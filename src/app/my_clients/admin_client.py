@@ -2,10 +2,15 @@ import base64
 import os
 from datetime import datetime
 import time
+import hashlib
 
 from app.logs.logger import log_methods, logger
 from app.models import Message, MessageAttachment, MessageBody
 from .base_client import GraphBaseClient
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 @log_methods
 class AdminClientSPO(GraphBaseClient):
@@ -425,40 +430,105 @@ class AdminClientSPO(GraphBaseClient):
 # Добавить иформацию
     def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
         for item in items:
-            payload = {
-                "fields": item,
-            }
-            self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
-            logger.debug(item)
+            payload = {"fields": item}
+            resp = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+        
+            if resp.status_code not in (200, 201):
+                logger.error(f"Add list item failed: {resp.text}")
+            logger.debug(f"item fields: {item}")
             time.sleep(0.5)
-        return {"status": "success", "added": len(items)}
+        return resp.json()
 
-# --------------------------------
-# Mail
-    # TODO: изменить имя только если нет совподения по полу списка "messages_attachment_id" как +1
-    def upload_attachment_to_sharepoint(self, guid_order_name: str, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
-        """Загружает вложение в SharePoint, если его ещё нет."""
-        name, ext = os.path.splitext(attachment.name)
-        guid_order = f"{guid_order_name}{ext}"
+    def upload_message_attachment_to_library(self, site_id: str, drive_id: str, attachment: MessageAttachment, allegro_order_id: str, folder_path: str = "") -> dict:
+        """
+        Загружает файл в библиотеку SharePoint.
+        Использует SHA-256 для защиты от повторной загрузки.
+        Сохраняет file_hash и другие метаданные в listItem.fields.
+        """
+
         content = base64.b64decode(attachment.contentBytes)
+        messages_attachment_hash = sha256_bytes(content)
+
+        # ----------------------------------------------------------------------
+        # 2. Проверка: есть ли файл с таким SHA-256 в библиотеке?
+        # ----------------------------------------------------------------------
+        list_id = self.get(f"/sites/{site_id}/drives/{drive_id}?expand=list").json()["list"]["id"]
+
+        filter_endpoint = (
+            f"/sites/{site_id}/lists/{list_id}/items"
+            f"?expand=fields&$filter=fields/messages_attachment_hash eq '{messages_attachment_hash}'"
+        )
+
+        resp = self.get(filter_endpoint)
+
+        if resp.status_code == 200:
+            hits = resp.json().get("value", [])
+
+            if hits:
+                item = hits[0]
+
+                return {
+                    # "drive_item": item.get("driveItem", item),
+                    "drive_item": item,
+                    "fields": item.get("fields", {}),
+                    "is_duplicate": True
+                }
+        else:
+            logger.error(f"Failed to search list items: {resp.text}")
+
+        # ----------------------------------------------------------------------
+        # 3. Формирование имени файла
+        # ----------------------------------------------------------------------
+        _, ext = os.path.splitext(attachment.name)
+        file_name = f"{allegro_order_id}{ext}"
 
         folder_path = folder_path.strip("/") if folder_path else ""
-        base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
-        file_path = f"{base_endpoint}/{guid_order}"
+        base_path = (
+            f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}"
+            if folder_path else
+            f"/sites/{site_id}/drives/{drive_id}/root:"
+        )
 
-        check_endpoint = f"{file_path}"
-        resp = self.get(f"{check_endpoint}")
-        if resp.status_code == 200:
-            logger.debug(f"Имя файла уже существует: '{guid_order}'")
-            return resp.json()
-        elif resp.status_code == 404:
-            upload_endpoint = f"{file_path}:/content"
-            upload_resp = self.upload_file(upload_endpoint, content, content_type=attachment.contentType)
-            logger.debug(f"Файл загружен: '{upload_resp}'")
+        upload_path = f"{base_path}/{file_name}:/content"
+
+        # ----------------------------------------------------------------------
+        # 4. Загрузка файла в библиотеку
+        # ----------------------------------------------------------------------
+        upload_resp = self.upload_file(
+            upload_path,
+            content,
+            content_type=attachment.contentType
+        )
+
+        if "id" not in upload_resp:
+            logger.error(f"Upload failed: {upload_resp}")
             return upload_resp
-        else:
-            pass
 
+        drive_item_id = upload_resp["id"]
+        logger.debug(f"Файл загружен: {file_name}")
+
+        # ----------------------------------------------------------------------
+        # 5. Проставление метаданных (listItem.fields)
+        # ----------------------------------------------------------------------
+        fields_payload = {
+            "messages_attachment_id": attachment.attachment_id,
+            "messages_attachment_hash": messages_attachment_hash,
+            "allegro_order_id": allegro_order_id,
+            "attachment_original_name": attachment.name
+        }
+
+        fields_resp = self.update_library_item(site_id, drive_id, drive_item_id, fields_payload)
+
+        logger.debug(f"Метаданные обновлены для файла {file_name}")
+
+        return {
+            "drive_item": upload_resp,
+            "fields": fields_resp,
+            "is_duplicate": False
+        }
+
+# --------------------------------
+# mail
     def _get_messages(
         self,
         user_id: str,
@@ -540,7 +610,6 @@ class AdminClientSPO(GraphBaseClient):
             messages_list.append(message)
 
         return messages_list
-
 
     # Публичные методы теперь тонкие:
     def get_messages_with_attachments(self, **kwargs):
