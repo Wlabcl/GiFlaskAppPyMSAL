@@ -161,7 +161,7 @@ class AdminClientService:
 
     def main(self):
         user = "v.pivavarchyk@sblgroup.pl"
-        start_year = 2022
+        start_year = 2024
         end_year = 2025
         f_sender = "powiadomienia@allegro.pl"
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
@@ -228,7 +228,7 @@ class AdminClientService:
                 order, order_items, html = AllegroPayBusinessOrderParser.parse(body_content)
 #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
                 if html:
-                    my_save_html_export_file(html)
+                    # my_save_html_export_file(html)
                     continue
                 order.message_id = msg.message_id
                 o = ReportBuilder.order_as_dict(order)

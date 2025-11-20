@@ -402,10 +402,10 @@ class AdminClientSPO(GraphBaseClient):
         
             if resp_item.status_code not in (200, 201):
                 logger.error(f"Add list item failed: {resp_item.text}")
-                logger.debug(f"Item: {item}")
+                logger.error(f"Item: {item}")
 
-            logger.debug(f"Add list item: {item}")
             resp.append(resp_item.json())
+        logger.debug(f"Added item count: {len(resp)}")
 
         return resp
 

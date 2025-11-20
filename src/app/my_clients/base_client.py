@@ -46,7 +46,7 @@ class GraphBaseClient(ABC):
     def _check(self, resp: requests.Response):
         """Проверяет успешность HTTP-запроса и выбрасывает исключение при ошибке."""
         if not resp.ok:
-            logger.debug(f"Graph API error: {resp.status_code}: {resp.text}")
+            logger.error(f"Graph API error: {resp.status_code}: {resp.text}")
             # raise RuntimeError(f"Graph API error: {resp.status_code}: {resp.text}")
 
     # ─────────────────────────────────────────────────────
