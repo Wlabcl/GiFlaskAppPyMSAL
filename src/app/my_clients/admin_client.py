@@ -401,8 +401,8 @@ class AdminClientSPO(GraphBaseClient):
             resp_item = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
         
             if resp_item.status_code not in (200, 201):
-                logger.error(f"Add list item failed: {resp_item.text}")
                 logger.error(f"Item: {item}")
+                continue
 
             resp.append(resp_item.json())
         logger.debug(f"Added item count: {len(resp)}")
