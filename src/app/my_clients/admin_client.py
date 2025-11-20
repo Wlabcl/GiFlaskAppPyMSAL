@@ -616,8 +616,8 @@ class AdminClientSPO(GraphBaseClient):
         return messages_list
 
     # Публичные методы теперь тонкие:
-    def get_messages_with_attachments(self, **kwargs):
+    def get_messages_with_body_and_attachments(self, **kwargs):
         return self._get_messages(has_attachments=True, **kwargs)
 
-    def get_allegro_order_messages(self, **kwargs):
+    def get_messages_with_body(self, **kwargs):
         return self._get_messages(**kwargs)
