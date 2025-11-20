@@ -331,7 +331,7 @@ class AdminClientSPO(GraphBaseClient):
         return list(self._paginate(f"/sites/{site_id}/lists"))
 
     def get_list_columns(self, site_id: str, list_id: str):
-        return list(self._paginate(f"/{self.resource()}/{site_id}/lists/{list_id}/columns"))
+        return list(self._paginate(f"/sites/{site_id}/lists/{list_id}/columns"))
 
     def get_list_items(self, site_id: str, list_id: str) -> list:
         return self.get_all(f"/sites/{site_id}/lists/{list_id}/items?expand=fields")
@@ -355,8 +355,15 @@ class AdminClientSPO(GraphBaseClient):
     def get_drive_items(self, drive_id: str) -> list:
         return self.get_all(f"/drives/{drive_id}/root/children")
 
+    def get_drive_items_with_metadata(self, drive_id: str) -> list[dict]:
+        url = (
+            f"/drives/{drive_id}/root/children"
+            "?$expand=listItem($expand=fields)"
+        )
+        return self.get_all(url)
+
     def get_site_columns(self, site_id: str):
-        return self.get(f"/{self.resource()}/{site_id}/columns").json().get("value", [])
+        return self.get(f"/sites/{site_id}/columns").json().get("value", [])
 # Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
         url_name = url_name.strip().lower()
@@ -421,7 +428,7 @@ class AdminClientSPO(GraphBaseClient):
             payload = {
                 "fields": item,
             }
-            resp = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
             logger.debug(item)
             time.sleep(0.5)
         return {"status": "success", "added": len(items)}
@@ -429,18 +436,20 @@ class AdminClientSPO(GraphBaseClient):
 # --------------------------------
 # Mail
     # TODO: изменить имя только если нет совподения по полу списка "messages_attachment_id" как +1
-    def upload_attachment_to_sharepoint(self, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
+    def upload_attachment_to_sharepoint(self, guid_order_name: str, site_id: str, drive_id: str, attachment: MessageAttachment, folder_path: str = ""):
         """Загружает вложение в SharePoint, если его ещё нет."""
+        name, ext = os.path.splitext(attachment.name)
+        guid_order = f"{guid_order_name}{ext}"
         content = base64.b64decode(attachment.contentBytes)
 
         folder_path = folder_path.strip("/") if folder_path else ""
         base_endpoint = f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}" if folder_path else f"/sites/{site_id}/drives/{drive_id}/root:"
-        file_path = f"{base_endpoint}/{attachment.name}"
+        file_path = f"{base_endpoint}/{guid_order}"
 
         check_endpoint = f"{file_path}"
         resp = self.get(f"{check_endpoint}")
         if resp.status_code == 200:
-            logger.debug(f"Имя файла уже существует: '{attachment.name}'")
+            logger.debug(f"Имя файла уже существует: '{guid_order}'")
             return resp.json()
         elif resp.status_code == 404:
             upload_endpoint = f"{file_path}:/content"

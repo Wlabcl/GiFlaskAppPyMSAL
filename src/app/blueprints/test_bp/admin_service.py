@@ -89,55 +89,43 @@ class AdminClientService:
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
         invoice_subject_startswith = "Tw"
 
-        order_messages_list = self.client.get_allegro_order_messages(
-            user_id=user,
-            year=year,
-            month=month,
-            sender=f_sender,
-            subject_startswith=order_subject_startswith
-        )
+        # for month in range(1, 13):
+        #     pass
+
+        # order_messages_list = self.client.get_allegro_order_messages(
+        #     user_id=user,
+        #     year=year,
+        #     month=month,
+        #     sender=f_sender,
+        #     subject_startswith=order_subject_startswith
+        # )
         
-        invoice_messages_list = self.client.get_allegro_order_messages(
-            user_id=user,
-            year=year,
-            month=month,
-            sender=f_sender,
-            subject_startswith=order_subject_startswith
-        )
+        # invoice_messages_list = self.client.get_allegro_order_messages(
+        #     user_id=user,
+        #     year=year,
+        #     month=month,
+        #     sender=f_sender,
+        #     subject_startswith=invoice_subject_startswith
+        # )
 
-        order_data = self.run_parse_allegro_order_messages(order_messages_list)
+        # order_data = self.run_parse_allegro_order_messages(order_messages_list)
 
-        return order_data
-
-    def main(self):
-        data = []
-
-        user = "v.pivavarchyk@sblgroup.pl"
-        year =2025
-        f_sender = "powiadomienia@allegro.pl"
-
-        self.client.set_resource("sites")
         site_id = self.client.find_site_by_name("faktury").get("id")
         drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
-        # drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
-        # list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
+        drive_list_id = self.client.find_list_by_name(site_id, "AllegroFaktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "AllegroZamówienia").get("id")
 
-        for month in range(1, 13):
-            logger.debug(month)
-            self.client.set_resource("users")
-            messages_list = self.client.get_messages_with_attachments(
-                user_id=user,
-                year=year,
-                month=month,
-                sender=f_sender,
-            )
-            resp1 = self.run_build_allegro_invoice_report(site_id=site_id, drive_id=drive_id, messages_list=messages_list)
-            # time.sleep(30)
-            # resp2 = self.run_add_order_data_to_list_and_drive(site_id=site_id, drive_list_id=drive_list_id, list_id=list_id, messages_list=messages_list)
-            data.append({f"resp1 - {month}": resp1})
-            # break
+        drive_file_msg_id = self.client.get_drive_items_with_metadata(drive_id)
+        for item in drive_file_msg_id:
+            print(item["listItem"].get("fields").get("messages_attachment_id"))
 
-        return data
+
+
+
+        return drive_file_msg_id
+
+    def main(self):
+        pass
 
     def run_build_allegro_invoice_report(self, site_id: str, drive_id: str, messages_list: list[Message]):
         data = []
@@ -146,15 +134,16 @@ class AdminClientService:
             body_content = msg.body.content
             if not body_content:
                 logger.debug(f"no body_content: {msg.message_id}")
+            
             # TODO: перенести в AllegroPayBusinessOrderParser
             invoice_columns = get_invoice_columns(body_content)
-            
+            allegro_order_id = invoice_columns.get("allegro_order_id")
 
             for attachment in msg.attachments:
-                upload_resp = self.client.upload_attachment_to_sharepoint(site_id, drive_id, attachment)
+                upload_resp = self.client.upload_attachment_to_sharepoint(allegro_order_id, site_id, drive_id, attachment)
                 file_id = upload_resp.get("id")
                 fields={
-                    "allegro_order_id": invoice_columns.get("allegro_order_id"),
+                    "allegro_order_id": allegro_order_id,
                     # "allegro_order_link": invoice_columns.get("allegro_order_link"),
                     # "sale_date": invoice_columns.get("sale_date"),
                     "messages_attachment_id": attachment.attachment_id
@@ -166,6 +155,7 @@ class AdminClientService:
                     fields=fields
                 )
                 data.append(resp)
+                logger.debug(data)
                 break
             break
 
