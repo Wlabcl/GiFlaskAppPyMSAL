@@ -32,6 +32,48 @@ class AdminClientSPO(GraphBaseClient):
 
 # --------------------------------
 # Создание
+# --------------------------------
+# Основные методы
+    def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+        """
+        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
+
+        Args:
+            columns (list[tuple]): (displayName, internalName, fieldType, description)
+            site_id (str)
+            column_group (str)
+
+        Returns:
+            list[dict]: созданные или найденные ранее колонки
+        """
+        type_map = {
+            "text": self.create_site_column_text,
+            "multiline_text": self.create_site_column_multiline_text,
+            "number": self.create_site_column_number,
+            "dateTime": self.create_site_column_datetime,
+            "boolean": self.create_site_column_boolean,
+        }
+
+        created = []
+
+        for ftype, internal, display, desc, column_group in columns:
+            existing = self.find_site_field_by_name(site_id, internal)
+            if existing:
+                logger.info(f"Field already exists: {internal}")
+                created.append(existing)
+                continue
+
+            creator = type_map.get(ftype)
+            if not creator:
+                raise ValueError(f"Unsupported field type: {ftype}")
+
+            column = creator(site_id, display, internal, desc, column_group)
+            created.append(column)
+        time.sleep(0.5)
+
+        logger.info("count: %s, %s", len(created), created)
+        return created
+
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
         Создаёт список SharePoint, если он ещё не существует.
@@ -67,111 +109,7 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
-# Обновление
-    def update_library_item(self, site_id: str, drive_id: str, item_id: str, fields: dict) -> dict:
-        # try:
-        logger.debug(f"fields to update: {fields}")
-
-        update_resp = self.patch(
-            f"/sites/{site_id}/drives/{drive_id}/items/{item_id}/listItem/fields",
-            json=fields
-        )
-        return update_resp.json()
-
-        # except Exception:
-        #     return {}
-
-    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
-        """
-        Обновляет поля элемента списка SharePoint.
-        
-        :param site_id: ID сайта
-        :param list_id: ID списка
-        :param item_id: ID элемента списка
-        :param fields: словарь полей для обновления
-        :param etag: @odata.etag элемента (для контроля версии, опционально)
-        :return: JSON ответа Graph API
-        """
-        logger.debug(f"Updating list item {item_id} in list {list_id} with fields: {fields}")
-
-        update_resp = self.patch(
-            f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
-            json=fields
-        )
-
-        return update_resp.json()
-
-# Поля сайта
-    def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
-        """
-        Добавляет выпадающий список (Choice column) на сайт (site-level column).
-        Эквивалент добавления поля в Content Type Hub.
-
-        Args:
-            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
-            display_name (str): Отображаемое имя колонки в UI.
-            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
-            description (str): Описание поля.
-            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
-            choices (list[str]): Список допустимых значений.
-            default_value (str): Значение по умолчанию (если есть).
-        """
-
-        payload = {
-            "description": description,
-            "displayName": display_name,
-            "name": internal_name,
-            "columnGroup": column_group,
-            "required": False,
-            "hidden": False,
-            "enforceUniqueValues": False,
-            "choice": {
-                "allowTextEntry": False,
-                "choices": choices,
-                "displayAs": "dropDownMenu"
-            }
-        }
-
-        if default_value:
-            payload["defaultValue"] = {"value": default_value}
-
-        endpoint = f"/{self.resource()}/{site_id}/columns"
-        resp = self.post(endpoint, json=payload).json()
-        time.sleep(0.3)
-        logger.info(f"Создан текстовый столбец: {resp}")
-        return resp
-
-    def create_site_column_calculated(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, formula: str, return_type: str = "number",):
-        """
-        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
-
-        Args:
-            site_id (str): ID сайта
-            display_name (str): Отображаемое имя
-            internal_name (str): Внутреннее имя (без пробелов)
-            description (str): Описание поля
-            column_group (str): Группа
-            formula (str): Формула SharePoint (в синтаксисе Excel)
-            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
-        """
-
-        payload = {
-            "description": description,
-            "displayName": display_name,
-            "name": internal_name,
-            "columnGroup": column_group,
-            "calculated": {
-                "formula": formula,
-                "outputType": return_type,
-            }
-        }
-
-        endpoint = f"/{self.resource()}/{site_id}/columns"
-        resp = self.post(endpoint, json=payload).json()
-        time.sleep(0.3)
-        logger.info(f"Создан текстовый столбец: {resp}")
-        return resp
-# ???
+# Столбцы сайта
     def add_field_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
         """
         Добавляет site column в список, если он там отсутствует.
@@ -287,48 +225,76 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан булев столбец: {resp}")
         return resp
-
-# Основные методы
-    def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+# ???
+    def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
         """
-        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
+        Добавляет выпадающий список (Choice column) на сайт (site-level column).
+        Эквивалент добавления поля в Content Type Hub.
 
         Args:
-            columns (list[tuple]): (displayName, internalName, fieldType, description)
-            site_id (str)
-            column_group (str)
-
-        Returns:
-            list[dict]: созданные или найденные ранее колонки
+            site_id (str): ID сайта (например 'sblgroupspzoo.sharepoint.com,....')
+            display_name (str): Отображаемое имя колонки в UI.
+            internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
+            description (str): Описание поля.
+            column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
+            choices (list[str]): Список допустимых значений.
+            default_value (str): Значение по умолчанию (если есть).
         """
-        type_map = {
-            "text": self.create_site_column_text,
-            "multiline_text": self.create_site_column_multiline_text,
-            "number": self.create_site_column_number,
-            "dateTime": self.create_site_column_datetime,
-            "boolean": self.create_site_column_boolean,
+
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "required": False,
+            "hidden": False,
+            "enforceUniqueValues": False,
+            "choice": {
+                "allowTextEntry": False,
+                "choices": choices,
+                "displayAs": "dropDownMenu"
+            }
         }
 
-        created = []
+        if default_value:
+            payload["defaultValue"] = {"value": default_value}
 
-        for ftype, internal, display, desc, column_group in columns:
-            existing = self.find_site_field_by_name(site_id, internal)
-            if existing:
-                logger.info(f"Field already exists: {internal}")
-                created.append(existing)
-                continue
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан текстовый столбец: {resp}")
+        return resp
 
-            creator = type_map.get(ftype)
-            if not creator:
-                raise ValueError(f"Unsupported field type: {ftype}")
+    def create_site_column_calculated(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, formula: str, return_type: str = "number",):
+        """
+        Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
 
-            column = creator(site_id, display, internal, desc, column_group)
-            created.append(column)
-        time.sleep(0.5)
+        Args:
+            site_id (str): ID сайта
+            display_name (str): Отображаемое имя
+            internal_name (str): Внутреннее имя (без пробелов)
+            description (str): Описание поля
+            column_group (str): Группа
+            formula (str): Формула SharePoint (в синтаксисе Excel)
+            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
+        """
 
-        logger.info("count: %s, %s", len(created), created)
-        return created
+        payload = {
+            "description": description,
+            "displayName": display_name,
+            "name": internal_name,
+            "columnGroup": column_group,
+            "calculated": {
+                "formula": formula,
+                "outputType": return_type,
+            }
+        }
 
+        endpoint = f"/{self.resource()}/{site_id}/columns"
+        resp = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        logger.info(f"Создан текстовый столбец: {resp}")
+        return resp
 # --------------------------------
 # Получить иформацию
     def get_lists(self, site_id: str):
@@ -429,15 +395,18 @@ class AdminClientSPO(GraphBaseClient):
 # --------------------------------
 # Добавить иформацию
     def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
+        resp = []
         for item in items:
             payload = {"fields": item}
-            resp = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+            resp_item = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
         
-            if resp.status_code not in (200, 201):
-                logger.error(f"Add list item failed: {resp.text}")
-            logger.debug(f"item fields: {item}")
-            time.sleep(0.5)
-        return resp.json()
+            if resp_item.status_code not in (200, 201):
+                logger.error(f"Add list item failed: {resp_item.text}")
+
+            logger.debug(f"Add list item: {item}")
+            resp.append(resp_item.json())
+
+        return resp
 
     def upload_message_attachment_to_library(self, site_id: str, drive_id: str, attachment: MessageAttachment, allegro_order_id: str, folder_path: str = "") -> dict:
         """
@@ -526,6 +495,41 @@ class AdminClientSPO(GraphBaseClient):
             "fields": fields_resp,
             "is_duplicate": False
         }
+
+# --------------------------------
+# Обновить информацию
+    def update_library_item(self, site_id: str, drive_id: str, item_id: str, fields: dict) -> dict:
+        # try:
+        logger.debug(f"fields to update: {fields}")
+
+        update_resp = self.patch(
+            f"/sites/{site_id}/drives/{drive_id}/items/{item_id}/listItem/fields",
+            json=fields
+        )
+        return update_resp.json()
+
+        # except Exception:
+        #     return {}
+
+    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
+        """
+        Обновляет поля элемента списка SharePoint.
+        
+        :param site_id: ID сайта
+        :param list_id: ID списка
+        :param item_id: ID элемента списка
+        :param fields: словарь полей для обновления
+        :param etag: @odata.etag элемента (для контроля версии, опционально)
+        :return: JSON ответа Graph API
+        """
+        logger.debug(f"Updating list item {item_id} in list {list_id} with fields: {fields}")
+
+        update_resp = self.patch(
+            f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
+            json=fields
+        )
+
+        return update_resp.json()
 
 # --------------------------------
 # mail

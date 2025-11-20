@@ -143,33 +143,39 @@ class AdminClientService:
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
         invoice_subject_startswith = "Tw"
 
+        site_id = self.client.find_site_by_name("faktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
+
         # for month in range(1, 13):
         #     pass
 
-        # order_messages_list = self.client.get_allegro_order_messages(
-        #     user_id=user,
-        #     year=year,
-        #     month=month,
-        #     sender=f_sender,
-        #     subject_startswith=order_subject_startswith
-        # )
-
-        invoice_messages_list = self.client.get_messages_with_attachments(
+        order_messages_list = self.client.get_allegro_order_messages(
             user_id=user,
             year=year,
             month=month,
             sender=f_sender,
-            subject_startswith=invoice_subject_startswith
+            subject_startswith=order_subject_startswith
         )
 
-        # order_data = self.run_build_allegro_order_report(order_messages_list)
+        # invoice_messages_list = self.client.get_messages_with_attachments(
+        #     user_id=user,
+        #     year=year,
+        #     month=month,
+        #     sender=f_sender,
+        #     subject_startswith=invoice_subject_startswith
+        # )
 
-        invoice_resp = self.run_upload_allegro_invoice_report(invoice_messages_list)
+        order_report = self.run_build_allegro_order_report(order_messages_list)
+        order = order_report.get("order_data")[0]
+        logger.debug(len(order))
+        resp = self.client.add_list_items(site_id, list_id, [order])
+        logger.debug(len(resp))
+        # invoice_resp = self.run_upload_allegro_invoice_report(invoice_messages_list)
 
 
 
 
-        return invoice_resp
+        return resp
 
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
