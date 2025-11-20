@@ -3,6 +3,7 @@ from app.my_clients import AdminClientSPO
 from app.models import Message
 from .allegro_service import AllegroPayBusinessOrderParser, ReportBuilder
 
+import os
 import datetime
 from bs4 import BeautifulSoup
 
@@ -54,7 +55,30 @@ allegro_order_info = [
     ("boolean", "has_invoice", "has_invoice", "", "_order_meta"),
 ]
 
+def my_save_html_export_file(html: str) -> None:
+    folder = "exports"
+    os.makedirs(folder, exist_ok=True)  # создаём папку, если её нет
 
+    filename = "page.html"
+    path = os.path.join(folder, filename)
+
+    # Генерация уникального имени
+    if os.path.exists(path):
+        base, ext = os.path.splitext(filename)
+        i = 1
+        while True:
+            new_name = f"{base}_{i}{ext}"
+            new_path = os.path.join(folder, new_name)
+            if not os.path.exists(new_path):
+                path = new_path
+                break
+            i += 1
+
+    # Записываем файл
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(html)
+
+    print("Сохранено как:", path)
 
 
 polish_months = {
@@ -137,8 +161,8 @@ class AdminClientService:
 
     def main(self):
         user = "v.pivavarchyk@sblgroup.pl"
-        year =2025
-        month = 3
+        start_year = 2022
+        end_year = 2025
         f_sender = "powiadomienia@allegro.pl"
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
         invoice_subject_startswith = "Tw"
@@ -146,36 +170,28 @@ class AdminClientService:
         site_id = self.client.find_site_by_name("faktury").get("id")
         list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
 
-        # for month in range(1, 13):
-        #     pass
+        data = []
+        for year in range(start_year, end_year + 1):
+            for month in range(1, 13):
 
-        order_messages_list = self.client.get_allegro_order_messages(
-            user_id=user,
-            year=year,
-            month=month,
-            sender=f_sender,
-            subject_startswith=order_subject_startswith
-        )
+                order_messages_list = self.client.get_messages_with_body(
+                    user_id=user,
+                    year=year,
+                    month=month,
+                    sender=f_sender,
+                    subject_startswith=order_subject_startswith
+                )
 
-        # invoice_messages_list = self.client.get_messages_with_attachments(
-        #     user_id=user,
-        #     year=year,
-        #     month=month,
-        #     sender=f_sender,
-        #     subject_startswith=invoice_subject_startswith
-        # )
+                order_report = self.run_build_allegro_order_report(order_messages_list)
+                order = order_report.get("order_data")
+                resp = self.client.add_list_items(site_id, list_id, [order])
+                logger.debug(f"loaded messages count: {order_messages_list}")
+                logger.debug(f"{year}-{month}")
+                logger.debug(f"loaded orders count: {len(order)}")
+                logger.debug(f"uploaded orders count:{len(resp)}")
+                data.append(resp)
 
-        order_report = self.run_build_allegro_order_report(order_messages_list)
-        order = order_report.get("order_data")[0]
-        logger.debug(len(order))
-        resp = self.client.add_list_items(site_id, list_id, [order])
-        logger.debug(len(resp))
-        # invoice_resp = self.run_upload_allegro_invoice_report(invoice_messages_list)
-
-
-
-
-        return resp
+        return len(data)
 
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
@@ -209,7 +225,11 @@ class AdminClientService:
                 body_content = msg.body.content
                 if not body_content:
                     logger.debug(f"no body_content: {msg.message_id}")
-                order, order_items = AllegroPayBusinessOrderParser.parse(body_content)
+                order, order_items, html = AllegroPayBusinessOrderParser.parse(body_content)
+#TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
+                if html:
+                    my_save_html_export_file(html)
+                    continue
                 order.message_id = msg.message_id
                 o = ReportBuilder.order_as_dict(order)
                 o_i = ReportBuilder.order_items_as_list_dict(order_items)
@@ -217,48 +237,8 @@ class AdminClientService:
                 order_data.append(o)
                 order_items_data.extend(o_i)
             else:
-                # TODO: добавть OtherAllegroOrderParser
+# TODO: добавть OtherAllegroOrderParser
                 continue
         
         return {"order_data": order_data, "order_items_data": order_items_data}
-
-    def run_add_order_data_to_list_and_drive(self, site_id: str, drive_list_id: str, list_id: str, messages_list: list[Message]):
-        data = []
-
-        list_items = self.client.get_list_items(site_id, drive_list_id)
-        allegro_data = self.run_build_allegro_order_report(messages_list=messages_list)
-
-        list_items_order_ids = merge_by_order_id(sp_items=list_items, allegro_orders=allegro_data)
-        for item in list_items_order_ids:
-            item_id = item.get("id")
-            fields_to_update = {
-                "allegro_payment_link": item.get("allegro_payment_link"),
-                "payment_summ": item.get("payment_summ"),
-                "payment_term": item.get("paymen_term"),
-                "allegro_payment_id": item.get("allegro_payment_id"),
-                "project_address": item.get("project_address"),
-                "worker": item.get("worker"),
-                "worker_phone": item.get("worker_phone")
-
-            }
-            resp = self.client.update_list_item(site_id, drive_list_id, item_id, fields_to_update)
-            data.append(resp)
-        return data
-
-        for item in allegro_data:
-            for item_data in item.get("offers"):
-                fields_to_update = {
-                    "product_id": item_data.get("product_id"),
-                    "name_id": item_data.get("name_id"),
-                    "seller_id": item_data.get("seller_id"),
-                    "product_quantity": item_data.get("product_quantity"),
-                    "product_price": item_data.get("product_price"),
-                    "allegro_order_id": item.get("payments").get("allegro_order_id"),
-                    "project_address": item.get("payments").get("project_address")
-                }
-                resp = self.client.add_list_items(site_id, list_id, [fields_to_update])
-                data.append(resp)
-            break
-
-        return data
 
