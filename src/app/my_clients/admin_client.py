@@ -394,10 +394,8 @@ class AdminClientSPO(GraphBaseClient):
 
 # --------------------------------
 # Добавить иформацию
-    def add_list_items(self, site_id: str, list_id: str, items: list[dict]):
+    def add_list_items(self, site_id: str, list_id: str, items: list[dict]) -> list[dict]:
         resp = []
-        if len(items) == 0:
-            return None
         for item in items:
             payload = {"fields": item}
             resp_item = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
@@ -405,7 +403,7 @@ class AdminClientSPO(GraphBaseClient):
             if resp_item.status_code not in (200, 201):
                 logger.error(f"Item: {item}")
                 resp_col = self.get_list_columns(site_id, list_id)
-                logger.error(f"Item: {resp_col}")
+                logger.error(f"resp_col: {resp_col}")
                 continue
 
             resp.append(resp_item.json())

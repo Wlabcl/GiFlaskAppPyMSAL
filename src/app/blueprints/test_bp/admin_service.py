@@ -78,7 +78,7 @@ def my_save_html_export_file(html: str) -> None:
     with open(path, "w", encoding="utf-8") as f:
         f.write(html)
 
-    print("Сохранено как:", path)
+    logger.debug(f"{path}")
 
 
 polish_months = {
@@ -144,7 +144,7 @@ def merge_by_order_id(sp_items: list[dict], allegro_orders: list[dict]) -> list[
     return result
 
 
-@log_methods
+# @log_methods
 class AdminClientService:
     def __init__(self, process_client: AdminClientSPO):
         """
@@ -182,17 +182,29 @@ class AdminClientService:
                     subject_startswith=order_subject_startswith
                 )
 
-                order_report = self.run_build_allegro_order_report(order_messages_list)
-                order = order_report.get("order_data")
-                logger.debug(f"loaded messages count: {len(order_messages_list)}")
-                logger.debug(f"{year}-{month}")
-                logger.debug(f"loaded orders count: {len(order)}")
-
-                resp = self.client.add_list_items(site_id, list_id, [order])
-                if not resp:
+                if order_messages_list == []:
+                    logger.debug(f"{year}-{month}")
+                    logger.debug(f"Messages count: {len(order_messages_list)}")
                     continue
-                logger.debug(f"uploaded orders count:{len(resp)}")
-                data.append(resp)
+                
+                order_report = self.run_build_allegro_order_report(order_messages_list)
+                orders = order_report.get("order_data")
+                                
+                if orders == []:
+                    logger.debug(f"{year}-{month}")
+                    logger.debug(f"Messages count: {len(order_messages_list)}")
+                    logger.debug(f"loaded orders count: {len(orders)}")
+                    continue
+
+                resp = self.client.add_list_items(site_id, list_id, orders)
+
+                logger.debug(f"{year}-{month}")
+                logger.debug(f"loaded messages count: {len(order_messages_list)}")
+                logger.debug(f"loaded orders count: {len(orders)}")
+                logger.debug(f"loaded orders count: {len(orders)}")
+                # logger.debug(f"uploaded orders count:{len(resp)}")
+                
+                [data.append(x).get("id") for x in resp]
 
         return {"count": len(data), "resp": data}
 
@@ -220,28 +232,32 @@ class AdminClientService:
         return data
 
     def run_build_allegro_order_report(self, messages_list: list[Message]) -> dict[list[dict], list[dict]]:
-        order_data: list[dict] = []
-        order_items_data: list[dict] = []
+        orders_data: list[dict] = []
+        orders_items_data: list[dict] = []
 
         for msg in messages_list:
             if msg.subject.endswith("Allegro Pay Business"):
                 body_content = msg.body.content
                 if not body_content:
-                    logger.debug(f"no body_content: {msg.message_id}")
+                    logger.error(f"no body_content: {msg.message_id}")
+                
                 order, order_items, html = AllegroPayBusinessOrderParser.parse(body_content)
+
 #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
                 if html:
                     # my_save_html_export_file(html)
                     continue
+
                 order.message_id = msg.message_id
                 o = ReportBuilder.order_as_dict(order)
                 o_i = ReportBuilder.order_items_as_list_dict(order_items)
 
-                order_data.append(o)
-                order_items_data.extend(o_i)
+                orders_data.append(o)
+                orders_items_data.extend(o_i)
             else:
+
 # TODO: добавть OtherAllegroOrderParser
                 continue
         
-        return {"order_data": order_data, "order_items_data": order_items_data}
+        return {"order_data": orders_data, "order_items_data": orders_items_data}
 

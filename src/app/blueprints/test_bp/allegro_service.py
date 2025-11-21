@@ -1,7 +1,8 @@
-from dataclasses import dataclass, asdict
-from typing import Optional, List
+from dataclasses import asdict
+from typing import List
 import re
-from venv import logger
+from app.logs.logger import logger
+
 from bs4 import BeautifulSoup
 
 from app.models import OrderData, OrderItemData
@@ -15,6 +16,9 @@ class HtmlCleaner:
         text = " ".join(soup.get_text().split())
         pattern = r'(?si)(?<=\bz dnia\b).*?(?=\bPozdrawiamy Allegro\b)'
         m = re.search(pattern, text, flags=re.IGNORECASE)
+
+        logger.debug(f"Text: {text}")
+
         return m.group(0).strip() if m else ""
 
 
