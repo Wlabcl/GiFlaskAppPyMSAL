@@ -144,7 +144,7 @@ def merge_by_order_id(sp_items: list[dict], allegro_orders: list[dict]) -> list[
     return result
 
 
-# @log_methods
+@log_methods
 class AdminClientService:
     def __init__(self, process_client: AdminClientSPO):
         """
@@ -204,7 +204,7 @@ class AdminClientService:
                 logger.debug(f"loaded orders count: {len(orders)}")
                 # logger.debug(f"uploaded orders count:{len(resp)}")
                 
-                [data.append(x).get("id") for x in resp]
+                [data.append(x.get("id")) for x in resp]
 
         return {"count": len(data), "resp": data}
 

@@ -14,6 +14,8 @@ class HtmlCleaner:
     def extract_clean_text(html: str) -> str:
         soup = BeautifulSoup(html, 'html.parser')
         text = " ".join(soup.get_text().split())
+
+# TODO: добавить проверку на слитый текст -> Pozdrawiamy Allegro
         pattern = r'(?si)(?<=\bz dnia\b).*?(?=\bPozdrawiamy Allegro\b)'
         m = re.search(pattern, text, flags=re.IGNORECASE)
 
