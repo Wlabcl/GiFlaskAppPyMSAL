@@ -15,11 +15,24 @@ class HtmlCleaner:
         soup = BeautifulSoup(html, 'html.parser')
         text = " ".join(soup.get_text().split())
 
-# TODO: добавить проверку на слитый текст -> Pozdrawiamy Allegro
+        # ---------------------------
+        # Исправление слитого текста
+        # ---------------------------
+        # Вставляем пробел между:
+        # 1) строчными буквами и Заглавной → "PozdrawiamyAllegro" → "Pozdrawiamy Allegro"
+        # 2) доменом и словом → "allegromail.plPozdrawiamy" → "allegromail.pl Pozdrawiamy"
+        # 3) двумя склеенными словами без пробела
+        text = re.sub(r'([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+        text = re.sub(r'(\.[a-z]{2,})([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+        text = re.sub(r'([a-zA-Z])([A-Z][a-z])', r'\1 \2', text)
+
+        # ---------------------------
+        # Основной блок извлечения
+        # ---------------------------
         pattern = r'(?si)(?<=\bz dnia\b).*?(?=\bPozdrawiamy Allegro\b)'
         m = re.search(pattern, text, flags=re.IGNORECASE)
 
-        logger.debug(f"Text: {text}")
+        logger.debug(f"Text after cleanup: {text}")
 
         return m.group(0).strip() if m else ""
 
@@ -41,6 +54,8 @@ class TextBlockSplitter:
         blocks.append(text[start_idx:].strip())
 
         return blocks
+
+
 
 
 class SaleBlockParser:
@@ -135,7 +150,7 @@ class RecipientBlockParser:
     }
 
     COMPANY_VARIANTS = [
-        "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o."
+        "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o.", "Sp. z.o.o."
     ]
 
     @staticmethod
@@ -178,6 +193,8 @@ class RecipientBlockParser:
             out["seller_email"] = m.group(1)
 
         return out
+
+
 
 
 class DeliveryBlockParser:
@@ -302,7 +319,7 @@ class AllegroPayBusinessOrderParser:
 
 # TODO: добавить проверку на устойчивость
         if not len(blocks) == 5:
-            logger.debug(f"Clean text: {clean}")
+            # logger.debug(f"Clean text: {clean}")
             for block in blocks:
                 logger.debug(f"Split text: {block}")
             return None, None, html

@@ -206,7 +206,7 @@ class AdminClientService:
                 
                 [data.append(x.get("id")) for x in resp]
 
-        return {"count": len(data), "resp": data}
+        return {"count": len(data), "resp": len(data)}
 
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
