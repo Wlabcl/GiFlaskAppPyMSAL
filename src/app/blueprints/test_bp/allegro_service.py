@@ -103,6 +103,45 @@ class SaleBlockParser:
         return {"sale_date": iso, "sale_month": month_nom.capitalize()}
 
 
+def antiglue(text: str) -> str:
+    # -------------------
+    # 1. Исправление слипшихся слов
+    # -------------------
+    # строчные → заглавные: "CzekaszNaPrzesyłkę" -> "Czekasz Na Przesyłkę"
+    text = re.sub(r'([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+    # после домена вставляем пробел: "allegromail.plPozdrawiamy" -> "allegromail.pl Pozdrawiamy"
+    text = re.sub(r'(\.[a-z]{2,})([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+
+    # -------------------
+    # 2. Вставка пробела перед ключевыми словами/фразами
+    # -------------------
+    keywords = [
+        "Płatność 30 dni później",
+        "Płatność",
+        "Termin spłaty",
+        "Numer płatności",
+        "Koszt odroczenia",
+        "Całkowita kwota spłaty",
+        "Metoda płatności",
+        "Opcja spłaty",
+        "Szczegóły spłaty"
+    ]
+    for kw in keywords:
+        # если ключевое слово слиплось с предыдущим текстом, вставляем пробел
+        text = re.sub(rf'(?<!\s)(?={re.escape(kw)})', ' ', text)
+
+    # -------------------
+    # 3. Исправление слипшихся чисел после валюты
+    # -------------------
+    text = re.sub(r'(?<=zł)(?=\d)', ' ', text)
+
+    # -------------------
+    # 4. Очистка лишних пробелов
+    # -------------------
+    text = re.sub(r'\s+', ' ', text)
+    return text.strip()
+
+
 class PaymentBlockParser:
     PL_MONTH_MAP = SaleBlockParser.PL_MONTH_MAP
 
@@ -110,28 +149,61 @@ class PaymentBlockParser:
     def parse(text: str) -> dict:
         out = {}
 
-        m = re.search(r'Płatność\s([\d\s,.]+)\s?zł', text)
+        # нормализация текста
+        text = antiglue(text)
+        logger.debug(f"antiglue: {text}")
+
+        # ------------------ Парсинг суммы ------------------
+        # ищем ключевые слова и цифры, даже если слито
+        m = re.search(r'(?:Płatność|Całkowita kwota spłaty)\s*([\d\s,.]+)zł', text)
+        if not m:
+            # полностью слитая строка
+            m = re.search(r'(?:Płatność|Całkowita kwota spłaty)([\d\s,.]+)zł', text)
         if m:
+            # убираем лишние пробелы внутри числа и меняем запятую на точку
             out["payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
 
-        m = re.search(r'Termin spłaty (\d{1,2} \w+ \d{4})', text)
-        if m:
+
+        # ------------------ Термин сплаты ------------------
+        m = re.search(r'Termin spłaty\s*(\d{1,2} \w+ \d{4})', text)
+        if not m:
+            # слипшийся вариант
+            m = re.search(r'Termin spłaty(\d{1,2}\w+\d{4})', text)
+            if m:
+                s = m.group(1)
+                # вставляем пробелы между числом, месяцем и годом
+                s = re.sub(r'(\d{1,2})([a-zA-Ząćęłńóśźż]+)(\d{4})', r'\1 \2 \3', s)
+                m = re.match(r'(\d{1,2}) (\w+) (\d{4})', s)
+                if m:
+                    d, month_pl, y = m.groups()
+                    mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
+                    out["payment_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
+        else:
             d, month_pl, y = re.match(r'(\d{1,2}) (\w+) (\d{4})', m.group(1)).groups()
             mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
             out["payment_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
 
-        m = re.search(r'Numer płatności ([\w-]+)', text)
+        # ------------------ ID платежа ------------------
+        m = re.search(r'Numer płatności\s*([\w-]+)', text)
+        if not m:
+            m = re.search(r'Numer płatności([\w-]+)', text)
         if m:
             out["allegro_payment_id"] = m.group(1)
 
         return out
 
 
+
+
 class OrderBlockParser:
     @staticmethod
     def parse(text: str) -> dict:
-        m = re.search(r'Tytuł przelewu ([\w-]+)', text)
-        return {"allegro_order_id": m.group(1), "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1)}"} if m else {}
+        # \s* — любой пробел, включая отсутствие
+        m = re.search(r'Tytuł przelewu\s*([\w-]+)', text)
+        return {
+            "allegro_order_id": m.group(1),
+            "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1)}"
+        } if m else {}
 
 
 class RecipientBlockParser:
