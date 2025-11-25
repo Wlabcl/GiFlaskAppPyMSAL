@@ -624,3 +624,28 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_messages_with_body(self, **kwargs):
         return self._get_messages(**kwargs)
+
+
+
+    def update_report_settings(self, display_concealed_names: bool) -> bool:
+        """
+        Обновляет параметр displayConcealedNames в настройках отчетов.
+        Возвращает True, если обновление прошло успешно.
+        """
+        url = f"/admin/reportSettings"
+        payload = {
+            "displayConcealedNames": display_concealed_names
+        }
+
+        print(f"url in: {url}")
+
+        response = self.patch(url, json=payload)
+
+        print(f"url out: {response.url}")
+        if response.status_code == 204:
+            return True
+        else:
+            print(f"Ошибка при обновлении: {response.status_code} {response.text}")
+            return False
+
+
