@@ -32,8 +32,6 @@ class HtmlCleaner:
         pattern = r'(?si)(?<=\bz dnia\b).*?(?=\bPozdrawiamy Allegro\b)'
         m = re.search(pattern, text, flags=re.IGNORECASE)
 
-        logger.debug(f"Text after cleanup: {text}")
-
         return m.group(0).strip() if m else ""
 
 
@@ -151,7 +149,6 @@ class PaymentBlockParser:
 
         # нормализация текста
         text = antiglue(text)
-        logger.debug(f"antiglue: {text}")
 
         # ------------------ Парсинг суммы ------------------
         # ищем ключевые слова и цифры, даже если слито
@@ -201,8 +198,8 @@ class OrderBlockParser:
         # \s* — любой пробел, включая отсутствие
         m = re.search(r'Tytuł przelewu\s*([\w-]+)', text)
         return {
-            "allegro_order_id": m.group(1),
-            "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1)}"
+            "allegro_order_id": m.group(1).replace("Kwota", ""),
+            "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1).replace("Kwota", "")}"
         } if m else {}
 
 
@@ -212,6 +209,8 @@ class RecipientBlockParser:
         "Arkop": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
         "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
         "Biuro": "Rysia 1a / 102, 53-656 Wrocław",
+        "Biuro": "Białowieska, 101, 63, 54-234 Wroclaw",
+        "Biuro": "Stodolna 2 / 7, 54-104 Wrocław",
         "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
         "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
         "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
@@ -391,9 +390,9 @@ class AllegroPayBusinessOrderParser:
 
 # TODO: добавить проверку на устойчивость
         if not len(blocks) == 5:
-            # logger.debug(f"Clean text: {clean}")
+            logger.debug(f"HtmlCleaner: {clean}")
             for block in blocks:
-                logger.debug(f"Split text: {block}")
+                logger.debug(f"TextBlockSplitter: {block}")
             return None, None, html
             
 
