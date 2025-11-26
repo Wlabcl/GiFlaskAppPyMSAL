@@ -155,22 +155,115 @@ class AdminClientService:
         self.client.set_resource("sites")
 
     def run(self):
-        data = self.main()
+        data = self.update_list_items_with_invoice_link()
 
         return data
 
-    def main(self):
+    def update_list_items_with_invoice_link(self):
+
+        site_id = self.client.find_site_by_name("faktury").get("id")
+        list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
+        drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
+
+
+        # 1. Получаем все элементы списка
+        list_items = self.client.get_list_items(site_id, list_id)
+
+        # 2. Получаем все файлы из библиотеки с webUrl
+        library_files = self.client.get_drive_items_with_metadata(drive_id)
+
+        file_map = {}
+        for f in library_files:
+            list_item = f.get("listItem")
+            if not list_item:
+                continue
+            fields = list_item.get("fields", {})
+            order_id = fields.get("allegro_order_id")
+            web_url = list_item.get("webUrl")  # webUrl элемента библиотеки
+            if order_id and web_url:
+                file_map[order_id.lower()] = web_url
+
+        updates = []
+        for item in list_items:
+            order_id = item["fields"].get("allegro_order_id")
+            if order_id and order_id.lower() in file_map:
+                updates.append({
+                    "id": item["id"],
+                    "fields": {
+                        "has_invoice": True,
+                        "invoice_link": file_map[order_id.lower()]
+                    }
+                })
+
+
+        # 5. Отправка батч-запросов по 20 элементов
+        BATCH_SIZE = 20
+        for i in range(0, len(updates), BATCH_SIZE):
+            batch_items = updates[i:i + BATCH_SIZE]
+            batch_requests = []
+            for u in batch_items:
+                batch_requests.append({
+                    "id": str(u["id"]),
+                    "method": "PATCH",
+                    "url": f"/sites/{site_id}/lists/{list_id}/items/{u['id']}/fields",
+                    "body": u["fields"],
+                    "headers": {"Content-Type": "application/json"}
+                })
+            
+            logger.info(f"Updating batch {i//BATCH_SIZE + 1}, {len(batch_items)} items")
+            self.client.post("/$batch", json={"requests": batch_requests})
+
+        logger.debug(f"list_items: {len(list_items)}")
+        logger.debug(f"list_item: {list_items[0]}")
+        logger.debug(f"library_files: {len(library_files)}")
+        logger.debug(f"library_file: {library_files[0]}")
+        logger.debug(f"updates: {len(updates)}")
+        logger.info(f"Updated {len(updates)} items with invoice links.")
+
+    def upload_allegro_drive_invoice(self):
+        user = "v.pivavarchyk@sblgroup.pl"
+        start_year = 2025
+        end_year = 2025
+        f_sender = "powiadomienia@allegro.pl"
+        invoice_subject_startswith = "Tw"
+
+        data = []
+        for year in range(start_year, end_year + 1):
+            for month in range(1, 13):
+
+                order_messages_list = self.client.get_messages_with_body_and_attachments(
+                    user_id=user,
+                    year=year,
+                    month=month,
+                    sender=f_sender,
+                    subject_startswith=invoice_subject_startswith
+                )
+
+                if order_messages_list == []:
+                    logger.debug(f"{year}-{month}")
+                    logger.debug(f"Messages count: {len(order_messages_list)}")
+                    logger.debug(f"-----------------")
+                    continue
+                
+                invoices = self.run_upload_allegro_invoice_report(order_messages_list)
+
+                
+                data.append(invoices)
+
+        return {"count": len(data), "resp": data}
+
+    def upload_allegro_list_order(self):
         user = "v.pivavarchyk@sblgroup.pl"
         start_year = 2025
         end_year = 2025
         f_sender = "powiadomienia@allegro.pl"
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
-        invoice_subject_startswith = "Tw"
 
         site_id = self.client.find_site_by_name("faktury").get("id")
         list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
 
         data = []
+        ord = 0
         for year in range(start_year, end_year + 1):
             for month in range(1, 13):
 
@@ -185,6 +278,7 @@ class AdminClientService:
                 if order_messages_list == []:
                     logger.debug(f"{year}-{month}")
                     logger.debug(f"Messages count: {len(order_messages_list)}")
+                    logger.debug(f"-----------------")
                     continue
                 
                 order_report = self.run_build_allegro_order_report(order_messages_list)
@@ -194,19 +288,35 @@ class AdminClientService:
                     logger.debug(f"{year}-{month}")
                     logger.debug(f"Messages count: {len(order_messages_list)}")
                     logger.debug(f"loaded orders count: {len(orders)}")
+                    logger.debug(f"-----------------")
                     continue
 
-                resp = self.client.add_list_items(site_id, list_id, orders)
+
+                # logger.debug(f"{year}-{month}")
+                # logger.debug(f"Messages count: {len(order_messages_list)}")
+                # logger.debug(f"loaded orders count: {len(orders)}")
+                # logger.debug(f"-----------------")
+                ord += len(orders)
+
+                # for order in orders:
+                    # logger.debug(f"order: {order}")
+                    # logger.debug(f"order: {order.get("allegro_order_id")}|{order.get("payment_summ")}|{order.get("payment_term")}|{order.get("project_name")}|{order.get("has_invoice")}")
+                    # data.append(order)
+
+                existing_items = self.client.get_list_items(site_id, list_id)
+                existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
+                new_orders = [o for o in orders if o.get("allegro_order_id") not in existing_ids]
+
+                resp = self.client.add_list_items(site_id, list_id, new_orders)
 
                 logger.debug(f"{year}-{month}")
                 logger.debug(f"loaded messages count: {len(order_messages_list)}")
-                logger.debug(f"loaded orders count: {len(orders)}")
-                logger.debug(f"loaded orders count: {len(orders)}")
-                # logger.debug(f"uploaded orders count:{len(resp)}")
+                logger.debug(f"loaded orders count: {len(new_orders)}")
+                logger.debug(f"uploaded orders count:{len(resp)}")
                 
                 [data.append(x.get("id")) for x in resp]
 
-        return {"count": len(data), "resp": len(data)}
+        return {"count": len(data), "count_o": ord, "resp": data}
 
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
@@ -226,8 +336,6 @@ class AdminClientService:
             for attachment in msg.attachments:
                 upload_resp = self.client.upload_message_attachment_to_library(site_id, drive_id, attachment, allegro_order_id)
                 data.append(upload_resp)
-                break
-            break
 
         return data
 
@@ -246,7 +354,8 @@ class AdminClientService:
 #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
                 if html:
                     # my_save_html_export_file(html)
-                    continue
+                    o = {"message_id": msg.message_id}
+                    o_i = [[]]
 
                 order.message_id = msg.message_id
                 o = ReportBuilder.order_as_dict(order)
@@ -260,4 +369,6 @@ class AdminClientService:
                 continue
         
         return {"order_data": orders_data, "order_items_data": orders_items_data}
+
+
 
