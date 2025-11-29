@@ -1,0 +1,266 @@
+[
+    {
+      "content_id": "0x",
+      "content_name": "System"
+    },
+    {
+      "content_id": "0x01",
+      "content_name": "Item"
+    },
+    {
+      "content_id": "0x01000F389E14C9CE4CE486270B9D4713A5D6",
+      "content_name": "Circulation"
+    },
+    {
+      "content_id": "0x010018F21907ED4E401CB4F14422ABC65304",
+      "content_name": "New Word"
+    },
+    {
+      "content_id": "0x01002A2479FF33DD4BC3B1533A012B653717",
+      "content_name": "WorkflowServiceDefinition"
+    },
+    {
+      "content_id": "0x01003A8AA7A4F53046158C5ABD98036A01D5",
+      "content_name": "Health Analyzer Rule Definition"
+    },
+    {
+      "content_id": "0x01004C9F4486FBF54864A7B0A33D02AD19B1",
+      "content_name": "Resource"
+    },
+    {
+      "content_id": "0x01007CE30DD1206047728BAFD1C39A850120",
+      "content_name": "Official Notice"
+    },
+    {
+      "content_id": "0x010080060E093E2F463EBA41A5F044428F32",
+      "content_name": "Search Config Content Type"
+    },
+    {
+      "content_id": "0x0100807FBAC5EB8A4653B8D24775195B5463",
+      "content_name": "Phone Call Memo"
+    },
+    {
+      "content_id": "0x01009BE2AB5291BF4C1A986910BD278E4F18",
+      "content_name": "Holiday"
+    },
+    {
+      "content_id": "0x0100A2CA87FF01B442AD93F37CD7DD0943EB",
+      "content_name": "What's New Notification"
+    },
+    {
+      "content_id": "0x0100AA27A923036E459D9EF0D18BBD0B9587",
+      "content_name": "WorkflowServiceSubscription"
+    },
+    {
+      "content_id": "0x0100C30DDA8EDB2E434EA22D793D9EE42058",
+      "content_name": "Timecard"
+    },
+    {
+      "content_id": "0x0100CA13F2F8D61541B180952DFB25E3E8E4",
+      "content_name": "Resource Group"
+    },
+    {
+      "content_id": "0x0100F95DB3A97E8046B58C6A54FB31F2BD46",
+      "content_name": "Health Analyzer Report"
+    },
+    {
+      "content_id": "0x0100FBEEE6F0C500489B99CDA6BB16C398F7",
+      "content_name": "Users"
+    },
+    {
+      "content_id": "0x0101",
+      "content_name": "Document"
+    },
+    {
+      "content_id": "0x0101002039C03B61C64EC4A04F5361F3851066",
+      "content_name": "Display Template"
+    },
+    {
+      "content_id": "0x0101002039C03B61C64EC4A04F5361F385106605",
+      "content_name": "Display Template Code"
+    },
+    {
+      "content_id": "0x0101002039C03B61C64EC4A04F5361F3851068",
+      "content_name": "JavaScript Display Template"
+    },
+    {
+      "content_id": "0x010100629D00608F814DD6AC8A86903AEE72AA",
+      "content_name": "Office Data Connection File"
+    },
+    {
+      "content_id": "0x010100734778F2B7DF462491FC91844AE431CF",
+      "content_name": "List View Style"
+    },
+    {
+      "content_id": "0x0101009D1CB255DA76424F860D91F20E6C4118",
+      "content_name": "Site Page"
+    },
+    {
+      "content_id": "0x0101009D1CB255DA76424F860D91F20E6C4118002A50BFCFB7614729B56886FADA02339B",
+      "content_name": "Repost Page"
+    },
+    {
+      "content_id": "0x0101009D1CB255DA76424F860D91F20E6C411800C57E7DC123744954AACC08D1D5260154",
+      "content_name": "Content Freshness"
+    },
+    {
+      "content_id": "0x010100B4CBD48E029A4AD8B62CB0E41868F2B0",
+      "content_name": "Universal Data Connection File"
+    },
+    {
+      "content_id": "0x010100C5033D6CFB8447359FB795C8A73A2B19",
+      "content_name": "Design File"
+    },
+    {
+      "content_id": "0x010100F8EF98760CBA4A94994F13BA881038FA",
+      "content_name": "InfoPath Form Template"
+    },
+    {
+      "content_id": "0x010101",
+      "content_name": "Form"
+    },
+    {
+      "content_id": "0x010102",
+      "content_name": "Picture"
+    },
+    {
+      "content_id": "0x010104",
+      "content_name": "Unknown Document Type"
+    },
+    {
+      "content_id": "0x010105",
+      "content_name": "Master Page"
+    },
+    {
+      "content_id": "0x010106",
+      "content_name": "Master Page Preview"
+    },
+    {
+      "content_id": "0x010107",
+      "content_name": "User Workflow Document"
+    },
+    {
+      "content_id": "0x010108",
+      "content_name": "Wiki Page"
+    },
+    {
+      "content_id": "0x010109",
+      "content_name": "Basic Page"
+    },
+    {
+      "content_id": "0x01010901",
+      "content_name": "Web Part Page"
+    },
+    {
+      "content_id": "0x01010A",
+      "content_name": "Link to a Document"
+    },
+    {
+      "content_id": "0x01010B",
+      "content_name": "Dublin Core Columns"
+    },
+    {
+      "content_id": "0x0102",
+      "content_name": "Event"
+    },
+    {
+      "content_id": "0x0102004F51EFDEA49C49668EF9C6744C8CF87D",
+      "content_name": "Reservations"
+    },
+    {
+      "content_id": "0x01020072BB2A38F0DB49C3A96CF4FA85529956",
+      "content_name": "Schedule and Reservations"
+    },
+    {
+      "content_id": "0x0102007DBDC1392EAF4EBBBF99E41D8922B264",
+      "content_name": "Schedule"
+    },
+    {
+      "content_id": "0x0103",
+      "content_name": "Issue"
+    },
+    {
+      "content_id": "0x0104",
+      "content_name": "Announcement"
+    },
+    {
+      "content_id": "0x0105",
+      "content_name": "Link"
+    },
+    {
+      "content_id": "0x0106",
+      "content_name": "Contact"
+    },
+    {
+      "content_id": "0x0107",
+      "content_name": "Message"
+    },
+    {
+      "content_id": "0x0108",
+      "content_name": "Task"
+    },
+    {
+      "content_id": "0x0108003365C4474CAE8C42BCE396314E88E51F",
+      "content_name": "Workflow Task (SharePoint 2013)"
+    },
+    {
+      "content_id": "0x010801",
+      "content_name": "Workflow Task"
+    },
+    {
+      "content_id": "0x010802",
+      "content_name": "Administrative Task"
+    },
+    {
+      "content_id": "0x0109",
+      "content_name": "Workflow History"
+    },
+    {
+      "content_id": "0x010A",
+      "content_name": "Person"
+    },
+    {
+      "content_id": "0x010B",
+      "content_name": "SharePointGroup"
+    },
+    {
+      "content_id": "0x010C",
+      "content_name": "DomainGroup"
+    },
+    {
+      "content_id": "0x0110",
+      "content_name": "Post"
+    },
+    {
+      "content_id": "0x0111",
+      "content_name": "Comment"
+    },
+    {
+      "content_id": "0x0116",
+      "content_name": "East Asia Contact"
+    },
+    {
+      "content_id": "0x0120",
+      "content_name": "Folder"
+    },
+    {
+      "content_id": "0x012001",
+      "content_name": "RootOfList"
+    },
+    {
+      "content_id": "0x012002",
+      "content_name": "Discussion"
+    },
+    {
+      "content_id": "0x012004",
+      "content_name": "Summary Task"
+    },
+    {
+      "content_id": "0x0120D5",
+      "content_name": "Document Collection Folder"
+    },
+    {
+      "content_id": "0x0120D520",
+      "content_name": "Document Set"
+    }
+  ]

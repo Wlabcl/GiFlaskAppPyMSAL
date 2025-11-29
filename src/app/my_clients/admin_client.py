@@ -32,50 +32,26 @@ class AdminClientSPO(GraphBaseClient):
 
 # --------------------------------
 # Создание
-# --------------------------------
-# Основные методы
-    def create_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
-        """
-        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
 
-        Args:
-            columns (list[tuple]): (displayName, internalName, fieldType, description)
-            site_id (str)
-            column_group (str)
-
-        Returns:
-            list[dict]: созданные или найденные ранее колонки
-        """
-        type_map = {
-            "text": self.create_site_column_text,
-            "multiline_text": self.create_site_column_multiline_text,
-            "number": self.create_site_column_number,
-            "dateTime": self.create_site_column_datetime,
-            "boolean": self.create_site_column_boolean,
+    def create_site_content_type(self, internal_name: str, description: str, content_type_group: str, base: dict, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"):
+        payload = {
+            "name": internal_name,
+            "description": description,
+            "base": {
+                "name": base.get("content_name"),
+                "id": base.get("content_id")
+            },
+            "group": content_type_group
         }
+        
+        resp = self.post(f"/sites/{site_id}/contentTypes", json=payload)
+        if resp.status_code in (200, 201):
+            time.sleep(0.3)
+            logger.info(f"Создан contentType: {resp}")
+            return resp.json()
 
-        created = []
-
-        for ftype, internal, display, desc, column_group in columns:
-            existing = self.find_site_field_by_name(site_id, internal)
-            if existing:
-                logger.info(f"Field already exists: {internal}")
-                created.append(existing)
-                continue
-
-            creator = type_map.get(ftype)
-            if not creator:
-                raise ValueError(f"Unsupported field type: {ftype}")
-
-            column = creator(site_id, display, internal, desc, column_group)
-            created.append(column)
-        time.sleep(0.5)
-
-        logger.info("count: %s, %s", len(created), created)
-        return created
-
-    def create_site_content_type(self, site_id):
-        pass
+        logger.error(f"❌ Ошибка при создании contentType '{internal_name}': {resp.status_code} {resp.text}")
+        return {}
 
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
@@ -112,7 +88,7 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
-# Столбцы сайта
+
     def add_field_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
         """
         Добавляет site column в список, если он там отсутствует.
@@ -154,6 +130,7 @@ class AdminClientSPO(GraphBaseClient):
             logger.error(f"Ошибка при добавлении поля '{field_id}': {response.text}")
             return {"error": response.text}
 
+# Поля
     def create_site_column_text(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
         payload = {
             "description": description,
@@ -228,7 +205,7 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан булев столбец: {resp}")
         return resp
-# ???
+    # ???
     def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
         """
         Добавляет выпадающий список (Choice column) на сайт (site-level column).
@@ -298,6 +275,47 @@ class AdminClientSPO(GraphBaseClient):
         time.sleep(0.3)
         logger.info(f"Создан текстовый столбец: {resp}")
         return resp
+    # multi
+    def create_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+        """
+        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
+
+        Args:
+            columns (list[tuple]): (displayName, internalName, fieldType, description)
+            site_id (str)
+            column_group (str)
+
+        Returns:
+            list[dict]: созданные или найденные ранее колонки
+        """
+        type_map = {
+            "text": self.create_site_column_text,
+            "multiline_text": self.create_site_column_multiline_text,
+            "number": self.create_site_column_number,
+            "dateTime": self.create_site_column_datetime,
+            "boolean": self.create_site_column_boolean,
+        }
+
+        created = []
+
+        for ftype, internal, display, desc, column_group in columns:
+            existing = self.find_site_field_by_name(site_id, internal)
+            if existing:
+                logger.info(f"Field already exists: {internal}")
+                created.append(existing)
+                continue
+
+            creator = type_map.get(ftype)
+            if not creator:
+                raise ValueError(f"Unsupported field type: {ftype}")
+
+            column = creator(site_id, display, internal, desc, column_group)
+            created.append(column)
+        time.sleep(0.5)
+
+        logger.info("count: %s, %s", len(created), created)
+        return created
+
 # --------------------------------
 # Получить иформацию
     def get_lists(self, site_id: str):
@@ -336,11 +354,14 @@ class AdminClientSPO(GraphBaseClient):
         )
         return self.get_all(url)
 
-    def get_site_columns(self, site_id: str):
+    def get_site_columns(self, site_id: str) -> list[dict]:
         return self.get(f"/sites/{site_id}/columns").json().get("value", [])
 
-    def get_site_content_type(self, site_id: str) -> list[dict]:
-        return self.get_all(f"/sites/{site_id}/contentTypes")
+    def get_site_content_types(self, site_id: str) -> list[dict]:
+        return self.get(f"/sites/{site_id}/contentTypes").json().get("value", [])
+
+    def get_site_content_type_columns(self, content_type_id: str, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a") -> list[dict]:
+        return self.get(f"/sites/{site_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
 
 # Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
