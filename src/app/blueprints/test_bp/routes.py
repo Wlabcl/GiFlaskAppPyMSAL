@@ -2,7 +2,7 @@ from flask import Blueprint
 from . import test_bp
 from .views import TestView
 from .test_service import TestClientService
-from .admin_service import AdminClientService
+from .admin_service import AdminClientService, CTHubAdminClientService
 from app.routes.base_route import BaseRoute
 from app.logs.logger import log_methods
 
@@ -15,9 +15,6 @@ class TestRoute(BaseRoute):
     """Маршруты для тестовых сценариев работы с Graph."""
 
     def _run_test_service(self, method_name: str):
-        """
-        Универсальный исполнитель сервисных методов TestClientService.
-        """
         try:
             client, err = self.get_client("test")
             if err: return err
@@ -43,7 +40,25 @@ class TestRoute(BaseRoute):
             service = AdminClientService(process_client=client)
 
             if not hasattr(service, method_name):
-                return self.error(f"Метод '{method_name}' не найден в TestClientService", 400)
+                return self.error(f"Метод '{method_name}' не найден в AdminClientService", 400)
+
+            method = getattr(service, method_name)
+            result = method()
+
+            return self.success(result)
+
+        except Exception as e:
+            return self.error(str(e))
+
+    def _run_cthub_admin_service(self, method_name: str):
+        try:
+            client, err = self.get_client("adminSPO")
+            if err: return err
+
+            service = CTHubAdminClientService(process_client=client)
+
+            if not hasattr(service, method_name):
+                return self.error(f"Метод '{method_name}' не найден в CTHubAdminClientService", 400)
 
             method = getattr(service, method_name)
             result = method()
@@ -58,6 +73,9 @@ class TestRoute(BaseRoute):
     
     def run_admin(self):
         return self._run_admin_service("run")
+        
+    def run_cthub_admin(self):
+        return self._run_cthub_admin_service("run")
     
     # ─────────────────────────────────────────────────────
     # Маршруты используют единый метод
@@ -81,6 +99,10 @@ def test_route(client_name):
 @test_bp.route("/admin/<client_name>", methods=["GET"])
 def admin_rout(client_name):
     return TestRoute(client_name).run_admin()
+
+@test_bp.route("/CTadmin/<client_name>", methods=["GET"])
+def admin_rout(client_name):
+    return TestRoute(client_name).run_cthub_admin()
 
 
 
