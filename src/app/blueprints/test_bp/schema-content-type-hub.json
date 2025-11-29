@@ -1,0 +1,258 @@
+[
+    {
+    "content_id": "0x",
+    "content_name": "System"
+    },
+    {
+    "content_id": "0x01",
+    "content_name": "Element"
+    },
+    {
+    "content_id": "0x01000F389E14C9CE4CE486270B9D4713A5D6",
+    "content_name": "Obieg"
+    },
+    {
+    "content_id": "0x010018F21907ED4E401CB4F14422ABC65304",
+    "content_name": "Nowy wyraz"
+    },
+    {
+    "content_id": "0x01002A2479FF33DD4BC3B1533A012B653717",
+    "content_name": "WorkflowServiceDefinition"
+    },
+    {
+    "content_id": "0x01003A8AA7A4F53046158C5ABD98036A01D5",
+    "content_name": "Definicja reguły analizatora kondycji"
+    },
+    {
+    "content_id": "0x01004C9F4486FBF54864A7B0A33D02AD19B1",
+    "content_name": "Zasób"
+    },
+    {
+    "content_id": "0x01007CE30DD1206047728BAFD1C39A850120",
+    "content_name": "Oficjalne powiadomienie"
+    },
+    {
+    "content_id": "0x0100807FBAC5EB8A4653B8D24775195B5463",
+    "content_name": "Nota rozmowy telefonicznej"
+    },
+    {
+    "content_id": "0x01009BE2AB5291BF4C1A986910BD278E4F18",
+    "content_name": "Święto"
+    },
+    {
+    "content_id": "0x0100A2CA87FF01B442AD93F37CD7DD0943EB",
+    "content_name": "Powiadomienie o nowościach"
+    },
+    {
+    "content_id": "0x0100AA27A923036E459D9EF0D18BBD0B9587",
+    "content_name": "WorkflowServiceSubscription"
+    },
+    {
+    "content_id": "0x0100C30DDA8EDB2E434EA22D793D9EE42058",
+    "content_name": "Karta godzin"
+    },
+    {
+    "content_id": "0x0100CA13F2F8D61541B180952DFB25E3E8E4",
+    "content_name": "Grupa zasobów"
+    },
+    {
+    "content_id": "0x0100F95DB3A97E8046B58C6A54FB31F2BD46",
+    "content_name": "Raport analizatora kondycji"
+    },
+    {
+    "content_id": "0x0100FBEEE6F0C500489B99CDA6BB16C398F7",
+    "content_name": "Użytkownicy"
+    },
+    {
+    "content_id": "0x0101",
+    "content_name": "Dokument"
+    },
+    {
+    "content_id": "0x0101002039C03B61C64EC4A04F5361F3851066",
+    "content_name": "Szablon wyświetlania"
+    },
+    {
+    "content_id": "0x0101002039C03B61C64EC4A04F5361F385106605",
+    "content_name": "Kod szablonu wyświetlania"
+    },
+    {
+    "content_id": "0x0101002039C03B61C64EC4A04F5361F3851068",
+    "content_name": "Szablon wyświetlania kodu języka JavaScript"
+    },
+    {
+    "content_id": "0x010100629D00608F814DD6AC8A86903AEE72AA",
+    "content_name": "Plik połączenia danych pakietu Office"
+    },
+    {
+    "content_id": "0x010100734778F2B7DF462491FC91844AE431CF",
+    "content_name": "Styl widoku listy"
+    },
+    {
+    "content_id": "0x0101009D1CB255DA76424F860D91F20E6C4118",
+    "content_name": "Strona witryny"
+    },
+    {
+    "content_id": "0x0101009D1CB255DA76424F860D91F20E6C4118002A50BFCFB7614729B56886FADA02339B",
+    "content_name": "Strona ponownego publikowania"
+    },
+    {
+    "content_id": "0x0101009D1CB255DA76424F860D91F20E6C411800C57E7DC123744954AACC08D1D5260154",
+    "content_name": "Aktualność zawartości"
+    },
+    {
+    "content_id": "0x010100B4CBD48E029A4AD8B62CB0E41868F2B0",
+    "content_name": "Plik uniwersalnego połączenia danych"
+    },
+    {
+    "content_id": "0x010100C5033D6CFB8447359FB795C8A73A2B19",
+    "content_name": "Plik projektu"
+    },
+    {
+    "content_id": "0x010100F8EF98760CBA4A94994F13BA881038FA",
+    "content_name": "Szablon formularza programu InfoPath"
+    },
+    {
+    "content_id": "0x010101",
+    "content_name": "Formularz"
+    },
+    {
+    "content_id": "0x010102",
+    "content_name": "Obraz"
+    },
+    {
+    "content_id": "0x010104",
+    "content_name": "Nieznany typ dokumentu"
+    },
+    {
+    "content_id": "0x010105",
+    "content_name": "Strona wzorcowa"
+    },
+    {
+    "content_id": "0x010106",
+    "content_name": "Podgląd strony wzorcowej"
+    },
+    {
+    "content_id": "0x010107",
+    "content_name": "Dokument przepływu pracy użytkownika"
+    },
+    {
+    "content_id": "0x010108",
+    "content_name": "Strona typu wiki"
+    },
+    {
+    "content_id": "0x010109",
+    "content_name": "Strona podstawowa"
+    },
+    {
+    "content_id": "0x01010901",
+    "content_name": "Strona składników Web Part"
+    },
+    {
+    "content_id": "0x01010A",
+    "content_name": "Łącze do dokumentu"
+    },
+    {
+    "content_id": "0x01010B",
+    "content_name": "Kolumny Dublin Core"
+    },
+    {
+    "content_id": "0x0102",
+    "content_name": "Wydarzenie"
+    },
+    {
+    "content_id": "0x0102004F51EFDEA49C49668EF9C6744C8CF87D",
+    "content_name": "Rezerwacje"
+    },
+    {
+    "content_id": "0x01020072BB2A38F0DB49C3A96CF4FA85529956",
+    "content_name": "Harmonogram i rezerwacje"
+    },
+    {
+    "content_id": "0x0102007DBDC1392EAF4EBBBF99E41D8922B264",
+    "content_name": "Harmonogram"
+    },
+    {
+    "content_id": "0x0103",
+    "content_name": "Problem"
+    },
+    {
+    "content_id": "0x0104",
+    "content_name": "Anons"
+    },
+    {
+    "content_id": "0x0105",
+    "content_name": "Łącze"
+    },
+    {
+    "content_id": "0x0106",
+    "content_name": "Kontakt"
+    },
+    {
+    "content_id": "0x0107",
+    "content_name": "Wiadomość"
+    },
+    {
+    "content_id": "0x0108",
+    "content_name": "Zadanie"
+    },
+    {
+    "content_id": "0x0108003365C4474CAE8C42BCE396314E88E51F",
+    "content_name": "Zadanie przepływu pracy (SharePoint 2013)"
+    },
+    {
+    "content_id": "0x010801",
+    "content_name": "Zadanie przepływu pracy"
+    },
+    {
+    "content_id": "0x010802",
+    "content_name": "Zadanie administracyjne"
+    },
+    {
+    "content_id": "0x0109",
+    "content_name": "Historia przepływu pracy"
+    },
+    {
+    "content_id": "0x010A",
+    "content_name": "Person"
+    },
+    {
+    "content_id": "0x010B",
+    "content_name": "SharePointGroup"
+    },
+    {
+    "content_id": "0x010C",
+    "content_name": "DomainGroup"
+    },
+    {
+    "content_id": "0x0110",
+    "content_name": "Wpis"
+    },
+    {
+    "content_id": "0x0111",
+    "content_name": "Komentarz"
+    },
+    {
+    "content_id": "0x0116",
+    "content_name": "Kontakt wschodnioazjatycki"
+    },
+    {
+    "content_id": "0x0120",
+    "content_name": "Folder"
+    },
+    {
+    "content_id": "0x012001",
+    "content_name": "RootOfList"
+    },
+    {
+    "content_id": "0x012002",
+    "content_name": "Dyskusja"
+    },
+    {
+    "content_id": "0x012004",
+    "content_name": "Zadanie sumaryczne"
+    },
+    {
+    "content_id": "0x0120D5",
+    "content_name": "Folder kolekcji dokumentów"
+    }
+]

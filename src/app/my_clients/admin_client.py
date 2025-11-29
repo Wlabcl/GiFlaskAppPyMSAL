@@ -34,7 +34,7 @@ class AdminClientSPO(GraphBaseClient):
 # Создание
 # --------------------------------
 # Основные методы
-    def create_invoice_base_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+    def create_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
         """
         Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
 
@@ -73,6 +73,9 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.info("count: %s, %s", len(created), created)
         return created
+
+    def create_site_content_type(self, site_id):
+        pass
 
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
@@ -335,6 +338,10 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_site_columns(self, site_id: str):
         return self.get(f"/sites/{site_id}/columns").json().get("value", [])
+
+    def get_site_content_type(self, site_id: str) -> list[dict]:
+        return self.get_all(f"/sites/{site_id}/contentTypes")
+
 # Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
         url_name = url_name.strip().lower()
