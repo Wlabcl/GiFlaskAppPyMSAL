@@ -631,35 +631,6 @@
       "required": false
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "03.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "9b787e1d-974b-4eb7-9486-cdabea5ad95b",
-      "indexed": false,
-      "name": "_x0030_3.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Core Document Columns",
       "description": "",
       "displayName": "Copyright",
@@ -922,35 +893,6 @@
       "required": false
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "09.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "cc66e526-ca93-40c7-97c7-dfe4661e2554",
-      "indexed": false,
-      "name": "_x005F_x0030_9.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Base Columns",
       "description": "",
       "displayName": "Name",
@@ -1206,122 +1148,6 @@
         "linesForEditing": 0,
         "maxLength": 255
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "25.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "e82d5e30-7f77-4d25-a4b3-f4f2f25511b8",
-      "indexed": false,
-      "name": "_x005F_x0032_5.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "28.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "e4513731-f3c0-45e6-a522-0e1212b55037",
-      "indexed": false,
-      "name": "_x005F_x0032_8.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "26.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "700d8a31-525c-46ce-abca-56bc53447a84",
-      "indexed": false,
-      "name": "_x005F_x0032_6.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "Ewidencja Pracy",
-      "displayName": "01.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "77671332-6dd8-4d98-8836-31fb878f4640",
-      "indexed": false,
-      "name": "_x0030_1.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "Core Contact and Calendar Columns",
@@ -1736,35 +1562,6 @@
     },
     {
       "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "31.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "096b5347-790b-440a-ab76-8479c6fb68d4",
-      "indexed": false,
-      "name": "_x005F_x0033_1.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
         "allowTextEntry": true,
         "choices": [
           "Not Started",
@@ -1831,35 +1628,6 @@
         "linesForEditing": 6,
         "textType": "richText"
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "27.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "8516ab4a-3e9c-475a-bb44-7e4f2f13c80a",
-      "indexed": false,
-      "name": "_x005F_x0032_7.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "_Hidden",
@@ -2056,35 +1824,6 @@
       "id": "ea588e51-855c-4533-9f5a-f21d7e19564e",
       "indexed": false,
       "name": "BannerUrl",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "23.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "77419151-d82b-418b-b2b3-997db71d104c",
-      "indexed": false,
-      "name": "_x005F_x0032_3.MM",
       "readOnly": false,
       "required": false
     },
@@ -2572,35 +2311,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "04.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "4045d05d-0bc9-4677-9273-0cda73d41df6",
-      "indexed": false,
-      "name": "_x0030_4.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "boolean": {},
       "columnGroup": "_Hidden",
       "description": "If Repair Automatically is selected, SharePoint will attempt to repair errors as soon as they are found.",
@@ -2643,64 +2353,6 @@
         "linesForEditing": 0,
         "maxLength": 255
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "05.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "ea382c60-fb7a-4dc6-9fa3-8107e73413f2",
-      "indexed": false,
-      "name": "_x0030_5.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "15.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "3c2c5060-7c00-4297-8a21-780a7f50a886",
-      "indexed": false,
-      "name": "_x005F_x0031_5.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "_Hidden",
@@ -3223,35 +2875,6 @@
       "required": false
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "14.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "685d0b7a-c4e8-40ff-8ff2-a4014d2914e5",
-      "indexed": false,
-      "name": "_x005F_x0031_4.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "_Hidden",
       "description": "",
       "displayName": "Resolved By",
@@ -3390,35 +3013,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "18.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "d9efca7f-00ba-49c3-9657-d143050cf615",
-      "indexed": false,
-      "name": "_x005F_x0031_8.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "_Hidden",
       "dateTime": {
         "displayAs": "default",
@@ -3463,35 +3057,6 @@
         "linesForEditing": 6,
         "textType": "plain"
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "13.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "74c3df81-8dec-492f-a12e-59cbabce7be0",
-      "indexed": false,
-      "name": "_x005F_x0031_3.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "Core Contact and Calendar Columns",
@@ -3853,35 +3418,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "29.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "bdcbbd8e-702a-4f48-99c1-1cf77fa877a5",
-      "indexed": false,
-      "name": "_x005F_x0032_9.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Core Task and Issue Columns",
       "description": "",
       "displayName": "Related Company",
@@ -3997,35 +3533,6 @@
         "linesForEditing": 0,
         "maxLength": 255
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "11.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "e0925e94-355b-45df-9c36-f762cde9d693",
-      "indexed": false,
-      "name": "_x005F_x0031_1.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "_Hidden",
@@ -4308,35 +3815,6 @@
       "required": false
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "21.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "8712aca0-6e90-49fd-bbc0-f7ee2f00ace3",
-      "indexed": false,
-      "name": "_x005F_x0032_1.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Core Contact and Calendar Columns",
       "description": "",
       "displayName": "Contact Photo",
@@ -4543,35 +4021,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "10.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "599bb3a5-74b8-4500-bba9-3aa4d00b9e77",
-      "indexed": false,
-      "name": "_x0031_0.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "_Hidden",
       "dateTime": {
         "displayAs": "default",
@@ -4620,35 +4069,6 @@
         "linesForEditing": 0,
         "maxLength": 255
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "12.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "e4c675a9-7d0f-4066-973e-c37c09390522",
-      "indexed": false,
-      "name": "_x005F_x0031_2.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "Extended Columns",
@@ -4770,35 +4190,6 @@
       "id": "fe3344ab-b468-471f-8fa5-9b506c7d1557",
       "indexed": false,
       "name": "Until",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "19.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "8acbc5ab-e3e7-487c-9acf-fc29de09e9b3",
-      "indexed": false,
-      "name": "_x005F_x0031_9.MM",
       "readOnly": false,
       "required": false
     },
@@ -4965,35 +4356,6 @@
         "linesForEditing": 0,
         "maxLength": 255
       }
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "30.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "b1aaa3b3-9529-407c-bf78-787936181702",
-      "indexed": false,
-      "name": "_x005F_x0033_0.MM",
-      "readOnly": false,
-      "required": false
     },
     {
       "columnGroup": "_Hidden",
@@ -5281,93 +4643,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "22.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "33cabbc0-f546-42ee-823e-8fc0a3fac03a",
-      "indexed": false,
-      "name": "_x005F_x0032_2.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "08.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "002148c1-0c72-499e-9f94-94856085be19",
-      "indexed": false,
-      "name": "_x0030_8.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "06.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "2e547cc2-40c1-487d-ab40-c3d00ae48e3a",
-      "indexed": false,
-      "name": "_x0030_6.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Core Task and Issue Columns",
       "dateTime": {
         "displayAs": "default",
@@ -5558,35 +4833,6 @@
       "required": false
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "20.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "fdfdb5c5-c080-4c9b-910c-1ec953523788",
-      "indexed": false,
-      "name": "_x005F_x0032_0.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "Core Contact and Calendar Columns",
       "description": "",
       "displayName": "Home Address Postal Code",
@@ -5617,35 +4863,6 @@
       "id": "b835f7c6-88a0-45d5-80c9-7ab4b2888b2b",
       "indexed": false,
       "name": "_LastPrinted",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "02.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "0676a3c7-a8e1-4549-b539-c8c3772c30e9",
-      "indexed": false,
-      "name": "_x0030_2.MM",
       "readOnly": false,
       "required": false
     },
@@ -5851,35 +5068,6 @@
       }
     },
     {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "24.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "2567d8ca-852c-4dfd-a441-54dd96a71014",
-      "indexed": false,
-      "name": "_x005F_x0032_4.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
       "columnGroup": "JavaScript Display Template Columns",
       "description": "Icon to be displayed for this override.",
       "displayName": "Icon",
@@ -5924,64 +5112,6 @@
         "displayAs": "nameWithPresence"
       },
       "readOnly": true,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "07.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "ea5b48cc-8395-49d8-9e8d-fbf0c007c66e",
-      "indexed": false,
-      "name": "_x0030_7.MM",
-      "readOnly": false,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "16.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "2adfe2cc-cf0e-47f7-a844-bbb88d2cfb28",
-      "indexed": false,
-      "name": "_x005F_x0031_6.MM",
-      "readOnly": false,
       "required": false
     },
     {
@@ -6652,35 +5782,6 @@
       "indexed": false,
       "name": "URLNoMenu",
       "readOnly": true,
-      "required": false
-    },
-    {
-      "choice": {
-        "allowTextEntry": false,
-        "choices": [
-          "W",
-          "O",
-          "U",
-          "2",
-          "4",
-          "6",
-          "8",
-          "10"
-        ],
-        "displayAs": "dropDownMenu"
-      },
-      "columnGroup": "ew_pr",
-      "defaultValue": {
-        "value": "W"
-      },
-      "description": "",
-      "displayName": "17.MM",
-      "enforceUniqueValues": false,
-      "hidden": false,
-      "id": "1e00b7ee-0a4b-4d30-8108-5d691f6b72ec",
-      "indexed": false,
-      "name": "_x005F_x0031_7.MM",
-      "readOnly": false,
       "required": false
     },
     {

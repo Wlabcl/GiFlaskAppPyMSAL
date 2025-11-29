@@ -372,3 +372,33 @@ class AdminClientService:
 
 
 
+from .info.cthub_site_columns import kontrahenci
+
+
+@log_methods
+class CTHubAdminClientService:
+    def __init__(self, process_client: AdminClientSPO):
+        """
+        Args:
+            process_client (AdminClientSPO): клиент Graph API, инициализированный через GraphAuth.
+        """
+        self.client = process_client
+        self.client.set_resource("sites")
+        self.cthub_site_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
+
+    def run(self):
+        # data = self.client.create_list(
+        #     site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
+        #     name="info_counterparties"
+        # )
+        # data = self.client.create_site_columns(
+        #     self.site_id,
+        #     kontrahenci
+        # )
+        # data = self.client.create_site_content_type(
+        #     "ct_info_counterparties"
+        # )
+        col = self.client.get_site_columns(self.cthub_site_id)
+        data = col[0]
+
+        return data

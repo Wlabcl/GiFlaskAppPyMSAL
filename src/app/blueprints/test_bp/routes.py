@@ -101,7 +101,7 @@ def admin_rout(client_name):
     return TestRoute(client_name).run_admin()
 
 @test_bp.route("/CTadmin/<client_name>", methods=["GET"])
-def admin_rout(client_name):
+def CTadmin_rout(client_name):
     return TestRoute(client_name).run_cthub_admin()
 
 

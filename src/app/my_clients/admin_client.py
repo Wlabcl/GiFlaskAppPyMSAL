@@ -12,6 +12,7 @@ from .base_client import GraphBaseClient
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
+
 @log_methods
 class AdminClientSPO(GraphBaseClient):
     def __init__(self, auth, base_url):
@@ -31,8 +32,7 @@ class AdminClientSPO(GraphBaseClient):
         return self._resource
 
 # --------------------------------
-# Создание
-
+# ContentTypes
     def create_site_content_type(self, internal_name: str, description: str, content_type_group: str, base: dict, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"):
         payload = {
             "name": internal_name,
@@ -52,7 +52,7 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при создании contentType '{internal_name}': {resp.status_code} {resp.text}")
         return {}
-# !?!?!?!?!?
+    # !?!?!?!?!?
     def add_site_columns_to_content_type(self, column_id: str, content_type_id: str, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"):
         payload = {
             "sourceColumn@odata.bind": f"https://graph.microsoft.com/v1.0/sites/root/columns/{column_id}"
@@ -66,6 +66,24 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при добавлении columns '{column_id}': {resp.status_code} {resp.text}")
         return {}
+
+    def get_site_content_types(self, site_id: str) -> list[dict]:
+        return self.get(f"/sites/{site_id}/contentTypes").json().get("value", [])
+
+    def get_content_type_columns(self, content_type_id: str, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a") -> list[dict]:
+        return self.get(f"/sites/{site_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
+
+# --------------------------------
+# Lists
+    def get_lists(self, site_id: str):
+        """Возвращает все списки на сайте."""
+        return list(self._paginate(f"/sites/{site_id}/lists"))
+
+    def get_list_columns(self, site_id: str, list_id: str):
+        return list(self._paginate(f"/sites/{site_id}/lists/{list_id}/columns"))
+
+    def get_list_items(self, site_id: str, list_id: str) -> list:
+        return self.get_all(f"/sites/{site_id}/lists/{list_id}/items?expand=fields")
 
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
@@ -90,20 +108,23 @@ class AdminClientSPO(GraphBaseClient):
         payload = {
             "displayName": name,
             "description": description,
-            "list": {"template": template},
-            "contentTypesEnabled": True
+            "list": {
+                "contentTypesEnabled": True,
+                "hidden": False,
+                "template": template
+            }
         }
 
         resp = self.post(f"/{self.resource()}/{site_id}/lists", json=payload)
         if resp.status_code in (200, 201):
             time.sleep(0.3)
-            logger.info(f"Создан текстовый столбец: {resp}")
+            logger.info(f"Создан список: {resp.json()}")
             return resp.json()
 
         logger.error(f"❌ Ошибка при создании списка '{name}': {resp.status_code} {resp.text}")
         return {}
 
-    def add_field_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
+    def add_columns_to_list(self, site_id: str, list_id: str, field_id: str, internal_name: str):
         """
         Добавляет site column в список, если он там отсутствует.
 
@@ -144,7 +165,63 @@ class AdminClientSPO(GraphBaseClient):
             logger.error(f"Ошибка при добавлении поля '{field_id}': {response.text}")
             return {"error": response.text}
 
-# Поля
+    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
+        """
+        Возвращает объект списка SharePoint по его имени.
+
+        Args:
+            site_id (str): Идентификатор сайта.
+            list_name (str): Отображаемое имя списка (displayName).
+
+        Returns:
+            dict: JSON-объект списка или {} если не найден.
+        """
+        lists = self.get_lists(site_id)
+
+        for lst in lists:
+            if lst.get("displayName", "").lower() == list_name.lower():
+                return lst
+        return {}
+
+    def add_list_items(self, site_id: str, list_id: str, items: list[dict]) -> list[dict]:
+        resp = []
+        for item in items:
+            payload = {"fields": item}
+            resp_item = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
+        
+            if resp_item.status_code not in (200, 201):
+                logger.error(f"Item: {item}")
+                resp_col = self.get_list_columns(site_id, list_id)
+                logger.error(f"resp_col: {resp_col}")
+                continue
+
+            resp.append(resp_item.json())
+        logger.debug(f"Added item count: {len(resp)}")
+
+        return resp
+
+    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
+        """
+        Обновляет поля элемента списка SharePoint.
+        
+        :param site_id: ID сайта
+        :param list_id: ID списка
+        :param item_id: ID элемента списка
+        :param fields: словарь полей для обновления
+        :param etag: @odata.etag элемента (для контроля версии, опционально)
+        :return: JSON ответа Graph API
+        """
+        logger.debug(f"Updating list item {item_id} in list {list_id} with fields: {fields}")
+
+        update_resp = self.patch(
+            f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
+            json=fields
+        )
+
+        return update_resp.json()
+
+# --------------------------------
+# Columns
     def create_site_column_text(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str):
         payload = {
             "description": description,
@@ -290,7 +367,7 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"Создан текстовый столбец: {resp}")
         return resp
     # multi
-    def create_site_columns(self, columns: list[tuple], site_id) -> list[dict]:
+    def create_site_columns(self, site_id: str, columns: list[tuple]) -> list[dict]:
         """
         Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
 
@@ -331,17 +408,7 @@ class AdminClientSPO(GraphBaseClient):
         return created
 
 # --------------------------------
-# Получить иформацию
-    def get_lists(self, site_id: str):
-        """Возвращает все списки на сайте."""
-        return list(self._paginate(f"/sites/{site_id}/lists"))
-
-    def get_list_columns(self, site_id: str, list_id: str):
-        return list(self._paginate(f"/sites/{site_id}/lists/{list_id}/columns"))
-
-    def get_list_items(self, site_id: str, list_id: str) -> list:
-        return self.get_all(f"/sites/{site_id}/lists/{list_id}/items?expand=fields")
-
+# Drives
     def get_drive_item(self, site_id: str, drive_id: str, file_id: str) -> dict:
         """
         Получает информацию о файле в библиотеке SharePoint.
@@ -368,23 +435,39 @@ class AdminClientSPO(GraphBaseClient):
         )
         return self.get_all(url)
 
+    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
+        """Возвращает метаданные библиотеки документов (drive) по имени."""
+        drive_name = drive_name.strip().lower()
+        for drive in self._paginate(f"/sites/{site_id}/drives"):
+            if drive.get("name", "").lower() == drive_name:
+                return drive
+        return None
+
+    def update_drive_item(self, site_id: str, drive_id: str, item_id: str, fields: dict) -> dict:
+        # try:
+        logger.debug(f"fields to update: {fields}")
+
+        update_resp = self.patch(
+            f"/sites/{site_id}/drives/{drive_id}/items/{item_id}/listItem/fields",
+            json=fields
+        )
+        return update_resp.json()
+
+        # except Exception:
+        #     return {}
+
+# --------------------------------
+# Sites
     def get_site_columns(self, site_id: str) -> list[dict]:
         return self.get(f"/sites/{site_id}/columns").json().get("value", [])
 
-    def get_site_content_types(self, site_id: str) -> list[dict]:
-        return self.get(f"/sites/{site_id}/contentTypes").json().get("value", [])
-
-    def get_site_content_type_columns(self, content_type_id: str, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a") -> list[dict]:
-        return self.get(f"/sites/{site_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
-
-# Поиск по имени
     def find_site_by_name(self, url_name: str) -> dict:
         url_name = url_name.strip().lower()
         resp = self.get(f"/sites/sblgroupspzoo.sharepoint.com:/sites/{url_name}").json()
 
         return resp
 
-    def find_site_field_by_name(self, site_id: str, internal_name: str) -> dict:
+    def find_site_column_by_name(self, site_id: str, internal_name: str) -> dict:
         """
         Ищет поле (column) списка SharePoint по имени.
 
@@ -408,176 +491,8 @@ class AdminClientSPO(GraphBaseClient):
 
         return {}
 
-    def find_drive_by_name(self, site_id: str, drive_name: str) -> dict:
-        """Возвращает метаданные библиотеки документов (drive) по имени."""
-        drive_name = drive_name.strip().lower()
-        for drive in self._paginate(f"/sites/{site_id}/drives"):
-            if drive.get("name", "").lower() == drive_name:
-                return drive
-        return None
-
-    def find_list_by_name(self, site_id: str, list_name: str) -> dict:
-        """
-        Возвращает объект списка SharePoint по его имени.
-
-        Args:
-            site_id (str): Идентификатор сайта.
-            list_name (str): Отображаемое имя списка (displayName).
-
-        Returns:
-            dict: JSON-объект списка или {} если не найден.
-        """
-        lists = self.get_lists(site_id)
-
-        for lst in lists:
-            if lst.get("displayName", "").lower() == list_name.lower():
-                return lst
-        return {}
-
 # --------------------------------
-# Добавить иформацию
-    def add_list_items(self, site_id: str, list_id: str, items: list[dict]) -> list[dict]:
-        resp = []
-        for item in items:
-            payload = {"fields": item}
-            resp_item = self.post(f"/sites/{site_id}/lists/{list_id}/items", json=payload)
-        
-            if resp_item.status_code not in (200, 201):
-                logger.error(f"Item: {item}")
-                resp_col = self.get_list_columns(site_id, list_id)
-                logger.error(f"resp_col: {resp_col}")
-                continue
-
-            resp.append(resp_item.json())
-        logger.debug(f"Added item count: {len(resp)}")
-
-        return resp
-
-    def upload_message_attachment_to_library(self, site_id: str, drive_id: str, attachment: MessageAttachment, allegro_order_id: str, folder_path: str = "") -> dict:
-        """
-        Загружает файл в библиотеку SharePoint.
-        Использует SHA-256 для защиты от повторной загрузки.
-        Сохраняет file_hash и другие метаданные в listItem.fields.
-        """
-
-        content = base64.b64decode(attachment.contentBytes)
-        messages_attachment_hash = sha256_bytes(content)
-
-        # ----------------------------------------------------------------------
-        # 2. Проверка: есть ли файл с таким SHA-256 в библиотеке?
-        # ----------------------------------------------------------------------
-        list_id = self.get(f"/sites/{site_id}/drives/{drive_id}?expand=list").json()["list"]["id"]
-
-        filter_endpoint = (
-            f"/sites/{site_id}/lists/{list_id}/items"
-            f"?expand=fields&$filter=fields/messages_attachment_hash eq '{messages_attachment_hash}'"
-        )
-
-        resp = self.get(filter_endpoint)
-
-        if resp.status_code == 200:
-            hits = resp.json().get("value", [])
-
-            if hits:
-                item = hits[0]
-
-                return {
-                    # "drive_item": item.get("driveItem", item),
-                    "drive_item": item,
-                    "fields": item.get("fields", {}),
-                    "is_duplicate": True
-                }
-        else:
-            logger.error(f"Failed to search list items: {resp.text}")
-
-        # ----------------------------------------------------------------------
-        # 3. Формирование имени файла
-        # ----------------------------------------------------------------------
-        _, ext = os.path.splitext(attachment.name)
-        file_name = f"{allegro_order_id}{ext}"
-
-        folder_path = folder_path.strip("/") if folder_path else ""
-        base_path = (
-            f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}"
-            if folder_path else
-            f"/sites/{site_id}/drives/{drive_id}/root:"
-        )
-
-        upload_path = f"{base_path}/{file_name}:/content"
-
-        # ----------------------------------------------------------------------
-        # 4. Загрузка файла в библиотеку
-        # ----------------------------------------------------------------------
-        upload_resp = self.upload_file(
-            upload_path,
-            content,
-            content_type=attachment.contentType
-        )
-
-        if "id" not in upload_resp:
-            logger.error(f"Upload failed: {upload_resp}")
-            return upload_resp
-
-        drive_item_id = upload_resp["id"]
-        logger.debug(f"Файл загружен: {file_name}")
-
-        # ----------------------------------------------------------------------
-        # 5. Проставление метаданных (listItem.fields)
-        # ----------------------------------------------------------------------
-        fields_payload = {
-            "messages_attachment_id": attachment.attachment_id,
-            "messages_attachment_hash": messages_attachment_hash,
-            "allegro_order_id": allegro_order_id,
-            "attachment_original_name": attachment.name
-        }
-
-        fields_resp = self.update_library_item(site_id, drive_id, drive_item_id, fields_payload)
-
-        logger.debug(f"Метаданные обновлены для файла {file_name}")
-
-        return {
-            "drive_item": upload_resp,
-            "fields": fields_resp,
-            "is_duplicate": False
-        }
-
-# --------------------------------
-# Обновить информацию
-    def update_library_item(self, site_id: str, drive_id: str, item_id: str, fields: dict) -> dict:
-        # try:
-        logger.debug(f"fields to update: {fields}")
-
-        update_resp = self.patch(
-            f"/sites/{site_id}/drives/{drive_id}/items/{item_id}/listItem/fields",
-            json=fields
-        )
-        return update_resp.json()
-
-        # except Exception:
-        #     return {}
-
-    def update_list_item(self, site_id: str, list_id: str, item_id: str, fields: dict) -> dict:
-        """
-        Обновляет поля элемента списка SharePoint.
-        
-        :param site_id: ID сайта
-        :param list_id: ID списка
-        :param item_id: ID элемента списка
-        :param fields: словарь полей для обновления
-        :param etag: @odata.etag элемента (для контроля версии, опционально)
-        :return: JSON ответа Graph API
-        """
-        logger.debug(f"Updating list item {item_id} in list {list_id} with fields: {fields}")
-
-        update_resp = self.patch(
-            f"/sites/{site_id}/lists/{list_id}/items/{item_id}/fields",
-            json=fields
-        )
-
-        return update_resp.json()
-
-# --------------------------------
-# mail
+# Mail
     def _get_messages(
         self,
         user_id: str,
@@ -666,3 +581,91 @@ class AdminClientSPO(GraphBaseClient):
 
     def get_messages_with_body(self, **kwargs):
         return self._get_messages(**kwargs)
+
+    def upload_message_attachment_to_library(self, site_id: str, drive_id: str, attachment: MessageAttachment, allegro_order_id: str, folder_path: str = "") -> dict:
+        """
+        Загружает файл в библиотеку SharePoint.
+        Использует SHA-256 для защиты от повторной загрузки.
+        Сохраняет file_hash и другие метаданные в listItem.fields.
+        """
+
+        content = base64.b64decode(attachment.contentBytes)
+        messages_attachment_hash = sha256_bytes(content)
+
+        # ----------------------------------------------------------------------
+        # 2. Проверка: есть ли файл с таким SHA-256 в библиотеке?
+        # ----------------------------------------------------------------------
+        list_id = self.get(f"/sites/{site_id}/drives/{drive_id}?expand=list").json()["list"]["id"]
+
+        filter_endpoint = (
+            f"/sites/{site_id}/lists/{list_id}/items"
+            f"?expand=fields&$filter=fields/messages_attachment_hash eq '{messages_attachment_hash}'"
+        )
+
+        resp = self.get(filter_endpoint)
+
+        if resp.status_code == 200:
+            hits = resp.json().get("value", [])
+
+            if hits:
+                item = hits[0]
+
+                return {
+                    # "drive_item": item.get("driveItem", item),
+                    "drive_item": item,
+                    "fields": item.get("fields", {}),
+                    "is_duplicate": True
+                }
+        else:
+            logger.error(f"Failed to search list items: {resp.text}")
+
+        # ----------------------------------------------------------------------
+        # 3. Формирование имени файла
+        # ----------------------------------------------------------------------
+        _, ext = os.path.splitext(attachment.name)
+        file_name = f"{allegro_order_id}{ext}"
+
+        folder_path = folder_path.strip("/") if folder_path else ""
+        base_path = (
+            f"/sites/{site_id}/drives/{drive_id}/root:/{folder_path}"
+            if folder_path else
+            f"/sites/{site_id}/drives/{drive_id}/root:"
+        )
+
+        upload_path = f"{base_path}/{file_name}:/content"
+
+        # ----------------------------------------------------------------------
+        # 4. Загрузка файла в библиотеку
+        # ----------------------------------------------------------------------
+        upload_resp = self.upload_file(
+            upload_path,
+            content,
+            content_type=attachment.contentType
+        )
+
+        if "id" not in upload_resp:
+            logger.error(f"Upload failed: {upload_resp}")
+            return upload_resp
+
+        drive_item_id = upload_resp["id"]
+        logger.debug(f"Файл загружен: {file_name}")
+
+        # ----------------------------------------------------------------------
+        # 5. Проставление метаданных (listItem.fields)
+        # ----------------------------------------------------------------------
+        fields_payload = {
+            "messages_attachment_id": attachment.attachment_id,
+            "messages_attachment_hash": messages_attachment_hash,
+            "allegro_order_id": allegro_order_id,
+            "attachment_original_name": attachment.name
+        }
+
+        fields_resp = self.update_drive_item(site_id, drive_id, drive_item_id, fields_payload)
+
+        logger.debug(f"Метаданные обновлены для файла {file_name}")
+
+        return {
+            "drive_item": upload_resp,
+            "fields": fields_resp,
+            "is_duplicate": False
+        }
