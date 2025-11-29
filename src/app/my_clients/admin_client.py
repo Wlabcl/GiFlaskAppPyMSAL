@@ -52,6 +52,20 @@ class AdminClientSPO(GraphBaseClient):
 
         logger.error(f"❌ Ошибка при создании contentType '{internal_name}': {resp.status_code} {resp.text}")
         return {}
+# !?!?!?!?!?
+    def add_site_columns_to_content_type(self, column_id: str, content_type_id: str, site_id: str = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"):
+        payload = {
+            "sourceColumn@odata.bind": f"https://graph.microsoft.com/v1.0/sites/root/columns/{column_id}"
+        }
+        
+        resp = self.post(f"/sites/{site_id}/contentTypes/{content_type_id}/columns", json=payload)
+        if resp.status_code in (200, 201):
+            time.sleep(0.3)
+            logger.info(f"Добавлен columns: {resp}")
+            return resp.json()
+
+        logger.error(f"❌ Ошибка при добавлении columns '{column_id}': {resp.status_code} {resp.text}")
+        return {}
 
     def create_list(self, site_id: str, name: str, description: str = "default", template: str = "genericList"):
         """
