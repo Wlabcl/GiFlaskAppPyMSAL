@@ -418,7 +418,8 @@ class CTHubAdminClientService:
             ("text", "companyCountry", "Kraj", "", "_info_contractor", None),
             ("text", "companyEmail", "Email firmy", "", "_info_contractor", None),
             ("text", "companyPhone", "Telefon firmy", "", "_info_contractor", None),
-            ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None)
+            ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None),
+            # ("hyperlinkOrPicture", "companyUrl", "Strona WWW", "", "_info_contractor", None),
         ]
 
         contractors_info_content_type = (
