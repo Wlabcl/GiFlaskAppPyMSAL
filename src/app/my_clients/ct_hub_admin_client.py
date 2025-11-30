@@ -14,6 +14,7 @@ class CTHubAdminClient(GraphBaseClient):
         super().__init__(auth, base_url)
         self._resource = "sites"
         self.content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
+        self.base_ct_item = {"content_name": "myItem", "content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41"}
 
     def resource(self):
         if not self._resource:
@@ -21,7 +22,7 @@ class CTHubAdminClient(GraphBaseClient):
         return self._resource
     
 # --------------------------------------------------------------------------
-    def find_site_column_by_name(self, internal_name: str) -> dict:
+    def get_column_by_name(self, internal_name: str) -> dict:
         internal_name = internal_name.strip().lower()
 
         columns = self.get_all(f"/{self.resource()}/{self.content_type_hub_id}/columns")
@@ -33,6 +34,62 @@ class CTHubAdminClient(GraphBaseClient):
                 return col
 
         return {}
+
+    def get_content_type_by_id(self, content_type_id: str) -> dict:
+        return self.get(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}").json()
+
+    def get_columns_content_type_by_id(self, content_type_id: str) -> list[dict]:
+        return self.get(f"/sites/{self.content_type_hub_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
+
+# --------------------------------
+    def new_ct_with_base_item(self, internal_name: str, description: str, content_type_group: str, base: dict) -> dict:
+        if not base:
+            base = self.base_ct_item
+        
+        payload = {
+            "name": internal_name,
+            "description": description,
+            "group": content_type_group,
+            "base": {
+                "name": base.get("content_name"),
+                "id": base.get("content_id")
+            }
+        }
+        
+        resp = self.post(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes", json=payload)
+        if resp.status_code in (200, 201):
+            logger.debug(f"Создан contentType: {resp.json()}")
+            time.sleep(0.3)
+            return resp.json()
+
+        logger.error(f"ContentType '{internal_name}': {resp.status_code} {resp.text}")
+        return {}
+
+    def add_site_columns_to_content_type(self, column_id: str, content_type_id: str):
+        payload = {
+            "sourceColumn@odata.bind": f"https://graph.microsoft.com/v1.0/sites/root/columns/{column_id}"
+        }
+        
+        resp = self.post(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}/columns", json=payload)
+        if resp.status_code in (200, 201):
+            logger.info(f"Добавлен columns: {resp.json()}")
+            time.sleep(0.3)
+            return resp.json()
+
+        logger.error(f"❌ Ошибка при добавлении columns '{column_id}': {resp.status_code} {resp.text}")
+        return {}
+
+    def publish_content_type(self, content_type_id: str):
+        endpoint = f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}/publish"
+        return self.post(endpoint).status_code
+    
+    def add_content_type_to_list(self, site_id: str, list_id: str, content_type_id: str):
+        payload = {
+            "contentTypeId": content_type_id
+        }
+        endpoint = f"/{self.resource()}/{site_id}/lists/{list_id}/contentTypes/addCopyFromContentTypeHub"
+        resp = self.post(endpoint, payload)
+        return resp.json()
 
 # --------------------------------------------------------------------------
     def create_site_columns(self, columns: list[tuple]) -> list[dict]:
@@ -72,7 +129,7 @@ class CTHubAdminClient(GraphBaseClient):
 
         created = []
         for ftype, internal, display, desc, column_group, extra in columns:
-            existing = self.find_site_column_by_name(internal)
+            existing = self.get_site_column_by_name(internal)
             if existing:
                 logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
                 created.append(existing)
@@ -270,9 +327,8 @@ class CTHubAdminClient(GraphBaseClient):
         return self._post_column(payload)
 
     # ---- Helper method ----
-    def _post_column(self, payload):
+    def _post_column(self, payload) -> dict:
         endpoint = f"/{self.resource()}/{self.content_type_hub_id}/columns"
-        resp: dict = self.post(endpoint, json=payload).json()
+        resp = self.post(endpoint, json=payload)
         time.sleep(0.3)
-        return resp
-
+        return resp.json()

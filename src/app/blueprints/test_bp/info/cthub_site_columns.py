@@ -17,7 +17,7 @@ info_contractors_columns = [
     ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None)
 ]
 
-data = [
+info_contractors_columns_data = [
     {
       "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2C63f51c69-cacf-4e02-95c1-f3def670b616%2Cd5cf2ba7-232f-4168-9de1-52c7690e381a')/columns/$entity",
       "columnGroup": "_info_contractor",

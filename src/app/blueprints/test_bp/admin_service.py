@@ -155,7 +155,10 @@ class AdminClientService:
         self.client.set_resource("sites")
 
     def run(self):
-        data = self.update_list_items_with_invoice_link()
+        data = self.client.create_list(
+            "sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
+            "info_contractors",
+        )
 
         return data
 
@@ -372,7 +375,7 @@ class AdminClientService:
 
 
 
-from .info.cthub_site_columns import info_contractors_columns
+from .info.cthub_site_columns import info_contractors_columns, info_contractors_columns_data
 
 
 @log_methods
@@ -381,31 +384,38 @@ class CTHubAdminClientService:
         self.client = process_client
 
     def run(self):
+        pass
+    
+    def run_build_custom_content_types(self):
+        data = self.client.create_list(
+            site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
+            name="info_contractors",
+            description="Kontrahenci"
+        )
+        
+        contractors_info_ct = (
+            "Kontrahenci.InfoCT",
+            "",
+            "Organization.InfoCT",
+            {}
+        )
+        
+        data = self.client.new_ct_with_base_item(*contractors_info_ct)
+
         data = self.client.create_site_columns(columns=info_contractors_columns)
-        # data = self.client.find_site_column_by_name("companyUrl")
+
+        data = []
+        contractors_columns_id = [x.get("id") for x in info_contractors_columns_data]
+        for id in contractors_columns_id:
+            resp = self.client.add_site_columns_to_content_type(id, "0x0100CD05A4136304D64FAB5650E0ADB99F4101")
+            data.append(resp)
+
+        data = self.client.publish_content_type("0x0100CD05A4136304D64FAB5650E0ADB99F4101")
+
+        data = self.client.add_content_type_to_list(
+            "sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
+            "71f54de8-a898-402c-b084-9fc44385d9eb",
+            "0x0100CD05A4136304D64FAB5650E0ADB99F4101"
+        )
 
         return data
-    
-    # def run_build_custom_content_types(self):
-        # data = self.client.create_list(
-        #     site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
-        #     name="info_contractors",
-        #     description="Kontrahenci"
-        # )
-        # data = self.client.create_site_columns(
-        #     self.site_id,
-        #     kontrahenci
-        # )
-    #     myItem = (
-    #         "myItem",
-    #         "Creating a list with myItem",
-    #         "_defaultOrganizationCT",
-    #         {"content_id": "0x01", "content_name": "Item"},
-    #         # {"content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41", "content_name": "myItem"}
-    #         self.content_type_hub_id
-    #     )
-        
-        
-    #     data = {}  # self.client.create_site_content_type(*myItem)
-
-    #     return data
