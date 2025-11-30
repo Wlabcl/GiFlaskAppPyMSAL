@@ -13,50 +13,57 @@ class CTHubAdminClient(GraphBaseClient):
     def __init__(self, auth, base_url):
         super().__init__(auth, base_url)
         self._resource = "sites"
-        self.content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
-        self.base_ct_item = {"content_name": "myItem", "content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41"}
+        self.content_type_hub_site_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
+        self.base_content_type_item = {"name": "myItem", "id": "0x0100CD05A4136304D64FAB5650E0ADB99F41"}
 
     def resource(self):
         if not self._resource:
             raise ValueError("Resource not set. Use set_resource('sites').")
         return self._resource
-    
+
 # --------------------------------------------------------------------------
-    def get_column_by_name(self, internal_name: str) -> dict:
+    def get_site_column_by_name(self, internal_name: str) -> dict:
         internal_name = internal_name.strip().lower()
-
-        columns = self.get_all(f"/{self.resource()}/{self.content_type_hub_id}/columns")
-
+        columns = self.get_all(f"/{self.resource()}/{self.content_type_hub_site_id}/columns")
         for col in columns:
             internal = col.get("name", "").lower()
-
             if internal_name == internal:
                 return col
-
         return {}
 
-    def get_content_type_by_id(self, content_type_id: str) -> dict:
-        return self.get(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}").json()
+    def get_site_content_type_by_name(self, internal_name: str) -> dict:
+        internal_name = internal_name.strip().lower()
+        content_types = self.get_all(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes")
+        for ct in content_types:
+            internal = ct.get("name", "").lower()
+            if internal_name == internal:
+                return ct
+        return {}
 
-    def get_columns_content_type_by_id(self, content_type_id: str) -> list[dict]:
-        return self.get(f"/sites/{self.content_type_hub_id}/contentTypes/{content_type_id}/columns").json().get("value", [])
+    def get_content_type_column(self, content_type_id: str, column_id: str) -> requests.Response:
+        return self.get(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes/{content_type_id}/columns/{column_id}")
 
 # --------------------------------
-    def new_ct_with_base_item(self, internal_name: str, description: str, content_type_group: str, base: dict) -> dict:
+    def create_site_content_type_by_base_item(self, internal_name: str, description: str, content_type_group: str, base: dict) -> dict:
+        existing = self.get_site_content_type_by_name(internal_name)
+        if existing:
+            logger.debug(f"Контент уже существует: {internal_name} (ID: {existing.get('id')})")
+            return existing
+
         if not base:
-            base = self.base_ct_item
-        
+            base = self.base_content_type_item
+
         payload = {
             "name": internal_name,
             "description": description,
             "group": content_type_group,
             "base": {
-                "name": base.get("content_name"),
-                "id": base.get("content_id")
+                "name": base.get("name"),
+                "id": base.get("id")
             }
         }
-        
-        resp = self.post(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes", json=payload)
+
+        resp = self.post(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes", json=payload)
         if resp.status_code in (200, 201):
             logger.debug(f"Создан contentType: {resp.json()}")
             time.sleep(0.3)
@@ -65,36 +72,32 @@ class CTHubAdminClient(GraphBaseClient):
         logger.error(f"ContentType '{internal_name}': {resp.status_code} {resp.text}")
         return {}
 
-    def add_site_columns_to_content_type(self, column_id: str, content_type_id: str):
+    def add_site_column_to_content_type(self, column_id: str, content_type_id: str):
+        existing = self.get_content_type_column(content_type_id, column_id)
+        if existing.status_code == 200:
+            logger.debug(f"Столбец уже добавлен")
+            return existing.json()
+
         payload = {
-            "sourceColumn@odata.bind": f"https://graph.microsoft.com/v1.0/sites/root/columns/{column_id}"
+            "sourceColumn@odata.bind": f"https://graph.microsoft.com/v1.0/sites/{self.content_type_hub_site_id}/columns/{column_id}"
         }
         
-        resp = self.post(f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}/columns", json=payload)
+        resp = self.post(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes/{content_type_id}/columns", json=payload)
         if resp.status_code in (200, 201):
-            logger.info(f"Добавлен columns: {resp.json()}")
-            time.sleep(0.3)
+            logger.debug(f"Добавлен columns: {resp} (ID: {resp.get('id')}")
+            time.sleep(0.8)
             return resp.json()
 
-        logger.error(f"❌ Ошибка при добавлении columns '{column_id}': {resp.status_code} {resp.text}")
-        return {}
-
     def publish_content_type(self, content_type_id: str):
-        endpoint = f"/{self.resource()}/{self.content_type_hub_id}/contentTypes/{content_type_id}/publish"
-        return self.post(endpoint).status_code
-    
-    def add_content_type_to_list(self, site_id: str, list_id: str, content_type_id: str):
-        payload = {
-            "contentTypeId": content_type_id
-        }
-        endpoint = f"/{self.resource()}/{site_id}/lists/{list_id}/contentTypes/addCopyFromContentTypeHub"
-        resp = self.post(endpoint, payload)
-        return resp.json()
+        resp = self.post(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes/{content_type_id}/publish")
+        if resp.status_code == 204:
+            logger.debug(f"Статус пубоикации: {resp.status_code}")
+            return resp.status_code
 
 # --------------------------------------------------------------------------
-    def create_site_columns(self, columns: list[tuple]) -> list[dict]:
+    def create_site_column(self, column: tuple) -> dict:
         """
-        Создаёт набор site columns на сайте SharePoint.
+        Создаёт site column на сайте SharePoint.
 
         Формат tuple:
         (fieldType, internalName, displayName, description, column_group, extra)
@@ -108,7 +111,7 @@ class CTHubAdminClient(GraphBaseClient):
             - lookup: {"listId": str, "columnName": str, "allowMultipleValues": bool, "allowUnlimitedLength": bool}
             - personOrGroup: {"allowMultipleSelection": bool, "chooseFromType": "peopleOnly|peopleAndGroups"}
             - currency: {"locale": str}
-            - boolean, hyperlinkOrPicture, term, thumbnail: extra=None
+            - boolean, term, thumbnail: extra=None
         """
 
         type_map = {
@@ -122,34 +125,31 @@ class CTHubAdminClient(GraphBaseClient):
             "lookup": self._create_lookup,
             "personOrGroup": self._create_person_or_group,
             "currency": self._create_currency,
-            # "hyperlinkOrPicture": self._create_hyperlink_or_picture,
             "term": self._create_term,
             "thumbnail": self._create_thumbnail
         }
 
-        created = []
-        for ftype, internal, display, desc, column_group, extra in columns:
-            existing = self.get_site_column_by_name(internal)
-            if existing:
-                logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
-                created.append(existing)
-                continue
+        ftype, internal, display, desc, column_group, extra = column
 
-            creator = type_map.get(ftype)
-            if not creator:
-                raise ValueError(f"Unsupported field type: {ftype}")
+        existing = self.get_site_column_by_name(internal)
+        if existing:
+            logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
+            return existing
 
-            try:
-                column: dict = creator(display, internal, desc, column_group, extra)
-                created.append(column)
-                logger.debug(f"Создан столбец {internal} - {ftype} (ID: {column.get('id')})")
-            except requests.HTTPError as e:
-                logger.error(f"Не удалось создать столбец {internal} - {ftype}: {str(e)}")
-                logger.error(f"Столбец: {display}, {internal}, {desc}, {column_group}, {extra}")
-            except Exception as e:
-                logger.exception(f"Ошибка при создании столбца {internal} - {ftype}: {str(e)}")
+        creator = type_map.get(ftype)
+        if not creator:
+            raise ValueError(f"Unsupported field type: {ftype}")
 
-        return created
+        try:
+            column: dict = creator(display, internal, desc, column_group, extra)
+            logger.debug(f"Создан столбец {internal} - {ftype} (ID: {column.get('id')})")
+        except requests.HTTPError as e:
+            logger.error(f"Не удалось создать столбец {internal} - {ftype}: {str(e)}")
+            logger.error(f"Столбец: {display}, {internal}, {desc}, {column_group}, {extra}")
+        except Exception as e:
+            logger.exception(f"Ошибка при создании столбца {internal} - {ftype}: {str(e)}")
+
+        return column
 
     # ---- PRIVATE METHODS FOR EACH TYPE ----
     def _create_text(self, display, internal, desc, group, extra=None) -> dict:
@@ -291,18 +291,6 @@ class CTHubAdminClient(GraphBaseClient):
         }
         return self._post_column(payload)
 
-    # def _create_hyperlink_or_picture(self, display, internal, desc, group, extra=None) -> dict:
-    #     payload = {
-    #         "displayName": display,
-    #         "name": internal,
-    #         "description": desc,
-    #         "columnGroup": group,
-    #         "hyperlinkOrPicture": {
-    #             "isPicture": extra.get("isPicture", False) if extra else False
-    #         }
-    #     }
-    #     return self._post_column(payload)
-
     def _create_term(self, display, internal, desc, group, extra=None) -> dict:
         payload = {
             "displayName": display,
@@ -328,7 +316,8 @@ class CTHubAdminClient(GraphBaseClient):
 
     # ---- Helper method ----
     def _post_column(self, payload) -> dict:
-        endpoint = f"/{self.resource()}/{self.content_type_hub_id}/columns"
+        endpoint = f"/{self.resource()}/{self.content_type_hub_site_id}/columns"
         resp = self.post(endpoint, json=payload)
-        time.sleep(0.3)
-        return resp.json()
+        if resp.ok:
+            time.sleep(0.8)
+            return resp.json()

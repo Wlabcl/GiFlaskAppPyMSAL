@@ -55,7 +55,7 @@ class TestRoute(BaseRoute):
             client, err = self.get_client("ct_hub_admin")
             if err: return err
 
-            service = CTHubAdminClientService(process_client=client)
+            service = CTHubAdminClientService(cth_process_client=client)
 
             if not hasattr(service, method_name):
                 return self.error(f"Метод '{method_name}' не найден в CTHubAdminClientService", 400)

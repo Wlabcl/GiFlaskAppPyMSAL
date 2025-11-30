@@ -375,47 +375,63 @@ class AdminClientService:
 
 
 
-from .info.cthub_site_columns import info_contractors_columns, info_contractors_columns_data
-
 
 @log_methods
 class CTHubAdminClientService:
-    def __init__(self, process_client: CTHubAdminClient):
-        self.client = process_client
+    def __init__(self, cth_process_client: CTHubAdminClient):
+        self.client = cth_process_client
 
     def run(self):
-        pass
-    
-    def run_build_custom_content_types(self):
-        data = self.client.create_list(
-            site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
-            name="info_contractors",
-            description="Kontrahenci"
+        return self.create_contractors_content_type()
+
+    def _run_build_and_publish_content_type(self, ct_name: str, ct_description: str, ct_group: str, ct_parent: dict, columns: list[tuple]) -> str:
+        ct_resp = self.client.create_site_content_type_by_base_item(
+            internal_name=ct_name,
+            description=ct_description,
+            content_type_group=ct_group,
+            base=ct_parent
         )
-        
-        contractors_info_ct = (
+        ct_id = ct_resp.get("id")
+
+        for col in columns:
+            col_resp = self.client.create_site_column(col)
+            col_id = col_resp.get("id")
+
+            self.client.add_site_column_to_content_type(
+                column_id=col_id,
+                content_type_id=ct_id
+            )
+
+        return self.client.publish_content_type(ct_id)
+
+    def create_contractors_content_type(self) -> str:
+        contractors_info_columns = [
+            ("text", "menuCompanyName", "menuCompanyName", "", "_info_contractor", None),
+            ("text", "shortCompanyName", "Skrót nazwy", "", "_info_contractor", None),
+            ("text", "NIP", "NIP", "", "_info_contractor", None),
+            ("text", "REGON", "REGON", "", "_info_contractor", None),
+            ("text", "KRS", "KRS", "", "_info_contractor", None),
+            ("choice", "contractorType", "Typ kontrahenta", "", "_info_contractor", {"choices": ["Klient", "Dostawca", "Podwykonawca", "Inne"], "default": "Inne"}),
+            ("multiline_text", "companyAddress", "Adres firmy", "", "_info_contractor", None),
+            ("text", "companyCity", "Miasto", "", "_info_contractor", None),
+            ("text", "postalCode", "Kod pocztowy", "", "_info_contractor", None),
+            ("text", "companyCountry", "Kraj", "", "_info_contractor", None),
+            ("text", "companyEmail", "Email firmy", "", "_info_contractor", None),
+            ("text", "companyPhone", "Telefon firmy", "", "_info_contractor", None),
+            ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None)
+        ]
+
+        contractors_info_content_type = (
             "Kontrahenci.InfoCT",
             "",
             "Organization.InfoCT",
             {}
         )
-        
-        data = self.client.new_ct_with_base_item(*contractors_info_ct)
 
-        data = self.client.create_site_columns(columns=info_contractors_columns)
-
-        data = []
-        contractors_columns_id = [x.get("id") for x in info_contractors_columns_data]
-        for id in contractors_columns_id:
-            resp = self.client.add_site_columns_to_content_type(id, "0x0100CD05A4136304D64FAB5650E0ADB99F4101")
-            data.append(resp)
-
-        data = self.client.publish_content_type("0x0100CD05A4136304D64FAB5650E0ADB99F4101")
-
-        data = self.client.add_content_type_to_list(
-            "sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
-            "71f54de8-a898-402c-b084-9fc44385d9eb",
-            "0x0100CD05A4136304D64FAB5650E0ADB99F4101"
+        return self._run_build_and_publish_content_type(
+            ct_name=contractors_info_content_type[0],
+            ct_description=contractors_info_content_type[1],
+            ct_group=contractors_info_content_type[2],
+            ct_parent=contractors_info_content_type[3],
+            columns=contractors_info_columns
         )
-
-        return data
