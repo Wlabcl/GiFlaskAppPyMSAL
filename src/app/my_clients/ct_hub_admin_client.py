@@ -14,7 +14,7 @@ class CTHubAdminClient(GraphBaseClient):
         super().__init__(auth, base_url)
         self._resource = "sites"
         self.content_type_hub_site_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
-        self.base_content_type_item = {"name": "myItem", "id": "0x0100CD05A4136304D64FAB5650E0ADB99F41"}
+        self.base_content_type_item = {"name": "myItem", "id": "0x01002D974AEE30727742AE4A673E13ED16E1"}
 
     def resource(self):
         if not self._resource:
