@@ -6,7 +6,7 @@ from urllib.parse import quote
 
 from app.logs.logger import log_methods, logger
 from app.models import Message, MessageAttachment, messages_to_dataframe
-from .base_client import GraphBaseClient
+from ._base_client import GraphBaseClient
 
 
 @log_methods

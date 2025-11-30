@@ -1,0 +1,271 @@
+import time
+
+from app.logs.logger import log_methods, logger
+from ._base_client import GraphBaseClient
+
+
+
+
+
+@log_methods
+class CTHubAdminClient(GraphBaseClient):
+    def __init__(self, auth, base_url):
+        super().__init__(auth, base_url)
+        self._resource = "sites"
+        self.content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
+
+    def resource(self):
+        if not self._resource:
+            raise ValueError("Resource not set. Use set_resource('sites').")
+        return self._resource
+    
+# --------------------------------------------------------------------------
+    def find_site_column_by_name(self, internal_name: str) -> dict:
+        internal_name = internal_name.strip().lower()
+
+        columns = self.get_all(f"/{self.resource()}/{self.content_type_hub_id}/columns")
+
+        for col in columns:
+            internal = col.get("name", "").lower()
+
+            if internal_name == internal:
+                return col
+
+        return {}
+
+# --------------------------------------------------------------------------
+    def create_site_columns(self, columns: list[tuple]) -> list[dict]:
+        """
+        Создаёт набор site columns на сайте SharePoint.
+
+        Формат tuple:
+        (fieldType, internalName, displayName, description, column_group, extra)
+
+        extra:
+            - text/multiline_text: {"allowMultipleLines": bool, "linesForEditing": int, "textType": "plain|richText", "maxLength": int}
+            - number: {"decimalPlaces": str, "displayAs": "number|percentage", "minimum": float, "maximum": float}
+            - dateTime: {"displayAs": "default|friendly|standard", "format": "dateOnly|dateTime"}
+            - choice: {"choices": [...], "displayAs": "checkBoxes|dropDownMenu|radioButtons", "allowTextEntry": bool, "default": "..."}
+            - calculated: {"formula": str, "outputType": "boolean|currency|dateTime|number|text", "format": "dateOnly|dateTime"}
+            - lookup: {"listId": str, "columnName": str, "allowMultipleValues": bool, "allowUnlimitedLength": bool}
+            - personOrGroup: {"allowMultipleSelection": bool, "chooseFromType": "peopleOnly|peopleAndGroups"}
+            - currency: {"locale": str}
+            - boolean, hyperlinkOrPicture, term, thumbnail: extra=None
+        """
+
+        type_map = {
+            "text": self._create_text,
+            "multiline_text": self._create_multiline_text,
+            "number": self._create_number,
+            "boolean": self._create_boolean,
+            "dateTime": self._create_datetime,
+            "choice": self._create_choice,
+            "calculated": self._create_calculated,
+            "lookup": self._create_lookup,
+            "personOrGroup": self._create_person_or_group,
+            "currency": self._create_currency,
+            "hyperlinkOrPicture": self._create_hyperlink_or_picture,
+            "term": self._create_term,
+            "thumbnail": self._create_thumbnail
+        }
+
+        created = []
+        for ftype, internal, display, desc, column_group, extra in columns:
+            existing = self.find_site_column_by_name(internal)
+            if existing:
+                logger.debug(f"Столбец уже существут {internal} ({existing.get("id")})")
+                created.append(existing)
+                continue
+
+            creator = type_map.get(ftype)
+            if not creator:
+                raise ValueError(f"Unsupported field type: {ftype}")
+
+            column: dict = creator(display, internal, desc, column_group, extra)
+            created.append(column)
+            logger.debug(f"Создан столбец {internal} - {ftype} ({column.get("id")})")
+
+        return created
+
+    # ---- PRIVATE METHODS FOR EACH TYPE ----
+    def _create_text(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "text": {
+                "allowMultipleLines": extra.get("allowMultipleLines", False) if extra else False,
+                "textType": extra.get("textType", "plain") if extra else "plain",
+                "linesForEditing": extra.get("linesForEditing", 1) if extra else 1,
+                "maxLength": extra.get("maxLength", None) if extra else None
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_multiline_text(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "text": {
+                "allowMultipleLines": True,
+                "textType": extra.get("textType", "richText") if extra else "richText",
+                "linesForEditing": extra.get("linesForEditing", 6) if extra else 6
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_number(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "number": {
+                "decimalPlaces": extra.get("decimalPlaces", "automatic") if extra else "automatic",
+                "displayAs": extra.get("displayAs", "number") if extra else "number",
+                "minimum": extra.get("minimum", None) if extra else None,
+                "maximum": extra.get("maximum", None) if extra else None
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_boolean(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "boolean": {}
+        }
+        return self._post_column(payload)
+
+    def _create_datetime(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "dateTime": {
+                "displayAs": extra.get("displayAs", "default") if extra else "default",
+                "format": extra.get("format", "dateOnly") if extra else "dateOnly"
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_choice(self, display, internal, desc, group, extra) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "choice": {
+                "choices": extra.get("choices", []) if extra else [],
+                "displayAs": extra.get("displayAs", "dropDownMenu") if extra else "dropDownMenu",
+                "allowTextEntry": extra.get("allowTextEntry", False) if extra else False
+            }
+        }
+        if extra and extra.get("default"):
+            payload["defaultValue"] = {"value": extra["default"], "formula": ""}
+        return self._post_column(payload)
+
+    def _create_calculated(self, display, internal, desc, group, extra) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "calculated": {
+                "formula": extra.get("formula", "") if extra else "",
+                "outputType": extra.get("outputType", "number") if extra else "number",
+                # "format": extra.get("format", None) if extra else None
+            }
+        }
+        if extra and extra.get("format"):
+            payload["calculated"]["format"] = extra["format"]
+        return self._post_column(payload)
+
+    def _create_lookup(self, display, internal, desc, group, extra) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "lookup": {
+                "listId": extra.get("listId") if extra else None,
+                "columnName": extra.get("columnName") if extra else None,
+                "allowMultipleValues": extra.get("allowMultipleValues", False) if extra else False,
+                "allowUnlimitedLength": extra.get("allowUnlimitedLength", False) if extra else False
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_person_or_group(self, display, internal, desc, group, extra) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "personOrGroup": {
+                "allowMultipleSelection": extra.get("allowMultipleSelection", False) if extra else False,
+                "chooseFromType": extra.get("chooseFromType", "peopleOnly") if extra else "peopleOnly"
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_currency(self, display, internal, desc, group, extra) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "currency": {
+                "locale": extra.get("locale", "pl-PL") if extra else "pl-PL"
+            }
+        }
+        return self._post_column(payload)
+
+    # def _create_hyperlink_or_picture(self, display, internal, desc, group, extra=None) -> dict:
+    #     payload = {
+    #         "displayName": display,
+    #         "name": internal,
+    #         "description": desc,
+    #         "columnGroup": group,
+    #         "hyperlinkOrPicture": {
+    #             "isPicture": extra.get("isPicture", False) if extra else False
+    #         }
+    #     }
+    #     return self._post_column(payload)
+
+    def _create_term(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "term": {
+                "allowMultipleValues": extra.get("allowMultipleValues", False) if extra else False,
+                "showFullyQualifiedName": extra.get("showFullyQualifiedName", False) if extra else False
+            }
+        }
+        return self._post_column(payload)
+
+    def _create_thumbnail(self, display, internal, desc, group, extra=None) -> dict:
+        payload = {
+            "displayName": display,
+            "name": internal,
+            "description": desc,
+            "columnGroup": group,
+            "thumbnail": {}
+        }
+        return self._post_column(payload)
+
+    # ---- Helper method ----
+    def _post_column(self, payload):
+        endpoint = f"/{self.resource()}/{self.content_type_hub_id}/columns"
+        resp: dict = self.post(endpoint, json=payload).json()
+        time.sleep(0.3)
+        return resp
+

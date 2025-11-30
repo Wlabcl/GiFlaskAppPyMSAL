@@ -6,7 +6,7 @@ import hashlib
 
 from app.logs.logger import log_methods, logger
 from app.models import Message, MessageAttachment, MessageBody
-from .base_client import GraphBaseClient
+from ._base_client import GraphBaseClient
 
 
 def sha256_bytes(data: bytes) -> str:

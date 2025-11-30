@@ -1,5 +1,5 @@
 from app.logs.logger import log_methods, logger
-from app.my_clients import AdminClientSPO
+from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
 from .allegro_service import AllegroPayBusinessOrderParser, ReportBuilder
 
@@ -372,21 +372,25 @@ class AdminClientService:
 
 
 
-from .info.cthub_site_columns import kontrahenci
+from .info.cthub_site_columns import info_contractors_columns
 
 
 @log_methods
 class CTHubAdminClientService:
-    def __init__(self, process_client: AdminClientSPO):
+    def __init__(self, process_client: CTHubAdminClient):
         """
         Args:
-            process_client (AdminClientSPO): клиент Graph API, инициализированный через GraphAuth.
+            process_client (CTHubAdminClient): клиент Graph API, инициализированный через GraphAuth.
         """
         self.client = process_client
-        self.client.set_resource("sites")
-        self.content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
 
     def run(self):
+        # data = self.client.create_site_columns(columns=info_contractors_columns)
+        data = self.client.find_site_column_by_name("companyUrl")
+
+        return data
+    
+    # def run_build_custom_content_types(self):
         # data = self.client.create_list(
         #     site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
         #     name="info_contractors",
@@ -396,21 +400,16 @@ class CTHubAdminClientService:
         #     self.site_id,
         #     kontrahenci
         # )
-        data = {}
-
-        return data
-    
-    def run_build_custom_content_types(self):
-        myItem = (
-            "myItem",
-            "Creating a list with myItem",
-            "_defaultOrganizationCT",
-            {"content_id": "0x01", "content_name": "Item"},
-            # {"content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41", "content_name": "myItem"}
-            self.content_type_hub_id
-        )
+    #     myItem = (
+    #         "myItem",
+    #         "Creating a list with myItem",
+    #         "_defaultOrganizationCT",
+    #         {"content_id": "0x01", "content_name": "Item"},
+    #         # {"content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41", "content_name": "myItem"}
+    #         self.content_type_hub_id
+    #     )
         
         
-        data = {}  # self.client.create_site_content_type(*myItem)
+    #     data = {}  # self.client.create_site_content_type(*myItem)
 
-        return data
+    #     return data

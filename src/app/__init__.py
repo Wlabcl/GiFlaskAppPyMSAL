@@ -3,7 +3,7 @@ from flask import Flask, render_template
 from app.auth import GraphAuth
 from app.clients_config import CLIENTS, GRAPH_BASE_URL
 
-from app.my_clients import SiteClient, UsersClient, TestClient, AdminClientSPO#, MailClient
+from app.my_clients import TestClient, AdminClientSPO, CTHubAdminClient
 
 from .blueprints import register_blueprints
 
@@ -20,11 +20,9 @@ def create_app():
     for name, cfg in CLIENTS.items():
         auth = GraphAuth(cfg["CLIENT_ID"], cfg["CLIENT_SECRET"], cfg["TENANT_ID"])
         clients[name] = {
-            "site": SiteClient(auth, base_url=GRAPH_BASE_URL),
-            # "mail": MailClient(auth, base_url=GRAPH_BASE_URL),
-            "user": UsersClient(auth, base_url=GRAPH_BASE_URL),
             "test": TestClient(auth, base_url=GRAPH_BASE_URL),
             "adminSPO": AdminClientSPO(auth, base_url=GRAPH_BASE_URL),
+            "ct_hub_admin": CTHubAdminClient(auth, base_url=GRAPH_BASE_URL),
         }
 
     register_blueprints(app)

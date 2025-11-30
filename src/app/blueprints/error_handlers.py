@@ -1,6 +1,6 @@
 from flask import Blueprint, render_template
 from flask_wtf.csrf import CSRFError
-from app.my_clients.base_client import log_methods
+from app.my_clients._base_client import log_methods
 
 
 error_handlers = Blueprint('error_handlers', __name__)

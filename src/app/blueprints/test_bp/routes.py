@@ -50,9 +50,9 @@ class TestRoute(BaseRoute):
         except Exception as e:
             return self.error(str(e))
 
-    def _run_cthub_admin_service(self, method_name: str):
+    def _run_ct_hub_admin_service(self, method_name: str):
         try:
-            client, err = self.get_client("adminSPO")
+            client, err = self.get_client("ct_hub_admin")
             if err: return err
 
             service = CTHubAdminClientService(process_client=client)
@@ -74,8 +74,8 @@ class TestRoute(BaseRoute):
     def run_admin(self):
         return self._run_admin_service("run")
         
-    def run_cthub_admin(self):
-        return self._run_cthub_admin_service("run")
+    def run_ct_hub_admin(self):
+        return self._run_ct_hub_admin_service("run")
     
     # ─────────────────────────────────────────────────────
     # Маршруты используют единый метод
@@ -101,8 +101,8 @@ def admin_rout(client_name):
     return TestRoute(client_name).run_admin()
 
 @test_bp.route("/CTadmin/<client_name>", methods=["GET"])
-def CTadmin_rout(client_name):
-    return TestRoute(client_name).run_cthub_admin()
+def ct_admin_rout(client_name):
+    return TestRoute(client_name).run_ct_hub_admin()
 
 
 
