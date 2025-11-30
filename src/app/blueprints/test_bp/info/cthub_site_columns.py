@@ -1,21 +1,16 @@
-content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
-
-kontrahenci = [
-  ("text", "fullCompanyName", "Nazwa firmy"),
-  ("text", "shortCompanyName", "Skrót nazwy", "", "_counterparties_meta"),
-  ("text", "NIP", "NIP", "", "_counterparties_meta"),
-  ("text", "REGON", "REGON", "", "_counterparties_meta"),
-  ("text", "KRS", "KRS", "", "_counterparties_meta"),
-  ("Person", "AccountManager", "Opiekun firmy"),
-  ("Choice", "ContractorType", "Typ kontrahenta"),  #  Dostawca / Klient / Podwykonawca / Inne
-  ("multiline_text", "Address", "Adres", "", "_counterparties"),
-  ("text", "City", "Miasto", "", "_counterparties_meta"),
-  ("text", "PostalCode", "Kod pocztowy", "", "_counterparties_meta"),
-  ("text", "Country", "Kraj", "", "_counterparties_meta"),
-  ("text", "Email", "Email", "", "_counterparties_meta"),
-  ("text", "Phone", "Telefon", "", "_counterparties_meta"),
-  ("Url", "Website", "Strona WWW"),
-  ("boolean", "IsActive", "Aktywny kontrahent", "", "_counterparties_meta"),
-  ("dateTime", "CreatedDate", "Data dodania"),
-  ("User", "CreatedBy", "Dodano przez")
+info_contractors_columns = [
+  ("text", "menuCompanyName", "menuCompanyName", "", "_info_contractor", None),
+  ("text", "shortCompanyName", "Skrót nazwy", "", "_info_contractor", None),
+  ("text", "NIP", "NIP", "", "_info_contractor", None),
+  ("text", "REGON", "REGON", "", "_info_contractor", None),
+  ("text", "KRS", "KRS", "", "_info_contractor", None),
+  ("choice", "contractorType", "Typ kontrahenta", "", "_info_contractor", {"choices": ["Klient", "Dostawca", "Podwykonawca", "Inne"], "default": "Inne"}),
+  ("multiline_text", "companyAddress", "Adres firmy", "", "_info_contractor", None),
+  ("text", "companyCity", "Miasto", "", "_info_contractor", None),
+  ("text", "postalCode", "Kod pocztowy", "", "_info_contractor", None),
+  ("text", "companyCountry", "Kraj", "", "_info_contractor", None),
+  ("text", "companyEmail", "Email", "", "_info_contractor", None),
+  ("text", "companyPhone", "Telefon", "", "_info_contractor", None),
+  ("Url", "companyUrl", "Strona WWW", "", "_info_contractor", None),
+  ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None)
 ]

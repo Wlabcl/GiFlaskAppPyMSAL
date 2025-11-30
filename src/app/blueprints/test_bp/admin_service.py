@@ -384,21 +384,33 @@ class CTHubAdminClientService:
         """
         self.client = process_client
         self.client.set_resource("sites")
-        self.cthub_site_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
+        self.content_type_hub_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
 
     def run(self):
         # data = self.client.create_list(
         #     site_id="sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
-        #     name="info_counterparties"
+        #     name="info_contractors",
+        #     description="Kontrahenci"
         # )
         # data = self.client.create_site_columns(
         #     self.site_id,
         #     kontrahenci
         # )
-        # data = self.client.create_site_content_type(
-        #     "ct_info_counterparties"
-        # )
-        col = self.client.get_site_columns(self.cthub_site_id)
-        data = col[0]
+        data = {}
+
+        return data
+    
+    def run_build_custom_content_types(self):
+        myItem = (
+            "myItem",
+            "Creating a list with myItem",
+            "_defaultOrganizationCT",
+            {"content_id": "0x01", "content_name": "Item"},
+            # {"content_id": "0x0100CD05A4136304D64FAB5650E0ADB99F41", "content_name": "myItem"}
+            self.content_type_hub_id
+        )
+        
+        
+        data = {}  # self.client.create_site_content_type(*myItem)
 
         return data

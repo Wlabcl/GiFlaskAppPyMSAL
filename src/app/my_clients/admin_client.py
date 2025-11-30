@@ -297,7 +297,7 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"Создан булев столбец: {resp}")
         return resp
     # ???
-    def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None,):
+    def create_site_column_choice(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, choices: list[str], default_value: str = None):
         """
         Добавляет выпадающий список (Choice column) на сайт (site-level column).
         Эквивалент добавления поля в Content Type Hub.
@@ -308,8 +308,14 @@ class AdminClientSPO(GraphBaseClient):
             internal_name (str): Внутреннее имя (без пробелов, можно с кодами типа '_x0030_1.MM').
             description (str): Описание поля.
             column_group (str): Группа колонок в интерфейсе (например 'ew_pr').
+
+            allowTextEntry (bool) Если это свойство имеет значение true, то разрешено указывать значения, которых нет в списке заранее настроенных вариантов.
             choices (list[str]): Список допустимых значений.
-            default_value (str): Значение по умолчанию (если есть).
+            displayAs (str): "checkBoxes | dropDownMenu | radioButtons".
+
+            defaultValue:
+            formula (str): Формула, используемая для вычисления значения по умолчанию для столбца.
+            value (str): Прямое значение, используемое в качестве значения по умолчанию для столбца.
         """
 
         payload = {
@@ -328,7 +334,7 @@ class AdminClientSPO(GraphBaseClient):
         }
 
         if default_value:
-            payload["defaultValue"] = {"value": default_value}
+            payload["defaultValue"] = {"formula": "", "value": default_value}
 
         endpoint = f"/{self.resource()}/{site_id}/columns"
         resp = self.post(endpoint, json=payload).json()
@@ -336,7 +342,7 @@ class AdminClientSPO(GraphBaseClient):
         logger.info(f"Создан текстовый столбец: {resp}")
         return resp
 
-    def create_site_column_calculated(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, formula: str, return_type: str = "number",):
+    def create_site_column_calculated(self, site_id: str, display_name: str, internal_name: str, description: str, column_group: str, formula: str, return_type: str = "text"):
         """
         Добавляет вычисляемую колонку (calculated) на сайт SharePoint.
 
@@ -346,8 +352,10 @@ class AdminClientSPO(GraphBaseClient):
             internal_name (str): Внутреннее имя (без пробелов)
             description (str): Описание поля
             column_group (str): Группа
-            formula (str): Формула SharePoint (в синтаксисе Excel)
-            return_type (str): Тип результата ('text', 'number', 'dateTime', и т.д.)
+
+            format (str): Для типов выходных данных dateTime это свойство указывает формат значения. Возможные значения: dateOnly или dateTime.
+            формула	(str): Формула, используемая для вычисления значения для данного столбца (https://support.microsoft.com/en-us/office/examples-of-common-formulas-in-lists-d81f5f21-2b4e-45ce-b170-bf7ebf6988b3).
+            outputType (str): Возможные значения: boolean, currency, dateTime, number и text.
         """
 
         payload = {
@@ -356,6 +364,7 @@ class AdminClientSPO(GraphBaseClient):
             "name": internal_name,
             "columnGroup": column_group,
             "calculated": {
+                # "format": "dateOnly | dateTime",
                 "formula": formula,
                 "outputType": return_type,
             }
@@ -369,27 +378,31 @@ class AdminClientSPO(GraphBaseClient):
     # multi
     def create_site_columns(self, site_id: str, columns: list[tuple]) -> list[dict]:
         """
-        Создаёт набор site columns на сайте, предварительно проверяя, существует ли поле.
+        Создаёт набор site columns на сайте.
+        Формат tuple:
+        (fieldType, internalName, displayName, description, column_group, extra)
 
-        Args:
-            columns (list[tuple]): (displayName, internalName, fieldType, description)
-            site_id (str)
-            column_group (str)
-
-        Returns:
-            list[dict]: созданные или найденные ранее колонки
+        extra:
+            - choice: {"choices": [...], "default": "..."}
+            - calculated: {"formula": "...", "return_type": "..."}
+            - others: None
         """
+
         type_map = {
             "text": self.create_site_column_text,
             "multiline_text": self.create_site_column_multiline_text,
             "number": self.create_site_column_number,
             "dateTime": self.create_site_column_datetime,
             "boolean": self.create_site_column_boolean,
+            "choice": self.create_site_column_choice,
+            "calculated": self.create_site_column_calculated,
         }
 
         created = []
 
-        for ftype, internal, display, desc, column_group in columns:
+        for ftype, internal, display, desc, column_group, extra in columns:
+
+            # проверка существования
             existing = self.find_site_field_by_name(site_id, internal)
             if existing:
                 logger.info(f"Field already exists: {internal}")
@@ -400,12 +413,31 @@ class AdminClientSPO(GraphBaseClient):
             if not creator:
                 raise ValueError(f"Unsupported field type: {ftype}")
 
-            column = creator(site_id, display, internal, desc, column_group)
-            created.append(column)
-        time.sleep(0.5)
+            # обработка доп. параметров
+            if ftype == "choice":
+                choices = extra.get("choices", [])
+                default = extra.get("default")
+                column = creator(site_id, display, internal, desc, column_group,
+                                choices=choices,
+                                default_value=default)
 
+            elif ftype == "calculated":
+                formula = extra.get("formula")
+                return_type = extra.get("return_type", "number")
+                column = creator(site_id, display, internal, desc, column_group,
+                                formula=formula,
+                                return_type=return_type)
+
+            else:
+                # обычные поля
+                column = creator(site_id, display, internal, desc, column_group)
+
+            created.append(column)
+
+        time.sleep(0.5)
         logger.info("count: %s, %s", len(created), created)
         return created
+
 
 # --------------------------------
 # Drives
