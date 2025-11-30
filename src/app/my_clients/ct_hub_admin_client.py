@@ -1,4 +1,5 @@
 import time
+import requests
 
 from app.logs.logger import log_methods, logger
 from ._base_client import GraphBaseClient
@@ -64,7 +65,7 @@ class CTHubAdminClient(GraphBaseClient):
             "lookup": self._create_lookup,
             "personOrGroup": self._create_person_or_group,
             "currency": self._create_currency,
-            "hyperlinkOrPicture": self._create_hyperlink_or_picture,
+            # "hyperlinkOrPicture": self._create_hyperlink_or_picture,
             "term": self._create_term,
             "thumbnail": self._create_thumbnail
         }
@@ -73,7 +74,7 @@ class CTHubAdminClient(GraphBaseClient):
         for ftype, internal, display, desc, column_group, extra in columns:
             existing = self.find_site_column_by_name(internal)
             if existing:
-                logger.debug(f"Столбец уже существут {internal} ({existing.get("id")})")
+                logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
                 created.append(existing)
                 continue
 
@@ -81,9 +82,15 @@ class CTHubAdminClient(GraphBaseClient):
             if not creator:
                 raise ValueError(f"Unsupported field type: {ftype}")
 
-            column: dict = creator(display, internal, desc, column_group, extra)
-            created.append(column)
-            logger.debug(f"Создан столбец {internal} - {ftype} ({column.get("id")})")
+            try:
+                column: dict = creator(display, internal, desc, column_group, extra)
+                created.append(column)
+                logger.debug(f"Создан столбец {internal} - {ftype} (ID: {column.get('id')})")
+            except requests.HTTPError as e:
+                logger.error(f"Не удалось создать столбец {internal} - {ftype}: {str(e)}")
+                logger.error(f"Столбец: {display}, {internal}, {desc}, {column_group}, {extra}")
+            except Exception as e:
+                logger.exception(f"Ошибка при создании столбца {internal} - {ftype}: {str(e)}")
 
         return created
 

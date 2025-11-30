@@ -12,7 +12,8 @@ info_contractors_columns = [
     ("text", "companyCountry", "Kraj", "", "_info_contractor", None),
     ("text", "companyEmail", "Email", "", "_info_contractor", None),
     ("text", "companyPhone", "Telefon", "", "_info_contractor", None),
-    # ("hyperlinkOrPicture", "companyUrl", "Strona WWW", "", "_info_contractor", None),
+    # ("hyperlinkOrPicture", "companyUrll", "Strona WWW", "", "_info_contractor",
+    #  {"isPicture": False}),
     ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None)
 ]
 

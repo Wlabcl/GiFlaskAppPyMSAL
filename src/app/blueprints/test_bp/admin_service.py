@@ -378,15 +378,11 @@ from .info.cthub_site_columns import info_contractors_columns
 @log_methods
 class CTHubAdminClientService:
     def __init__(self, process_client: CTHubAdminClient):
-        """
-        Args:
-            process_client (CTHubAdminClient): клиент Graph API, инициализированный через GraphAuth.
-        """
         self.client = process_client
 
     def run(self):
-        # data = self.client.create_site_columns(columns=info_contractors_columns)
-        data = self.client.find_site_column_by_name("companyUrl")
+        data = self.client.create_site_columns(columns=info_contractors_columns)
+        # data = self.client.find_site_column_by_name("companyUrl")
 
         return data
     
