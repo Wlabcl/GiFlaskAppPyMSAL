@@ -85,7 +85,6 @@ class HtmlCleaner:
     def run(html):
         text = HtmlCleaner._extract_clean_text(html)
         main_block = HtmlCleaner._extract_main_block(text)
-        logger.debug(main_block)
         return main_block
 
 
@@ -186,7 +185,7 @@ class SaleBlockParser:
 
     @staticmethod
     def parse(text: str) -> dict:
-        m = re.search(r'(\d{1,2}) (\w+) (\d{4}), (\d{1,2}:\d{2})', text)
+        m = re.search(r'(\d{1,2}) (\w+) (\d{4}),\s*(\d{1,2}:\d{2})', text)
         if not m:
             return {}
 
@@ -202,93 +201,34 @@ class PaymentBlockParser:
     PL_MONTH_MAP = SaleBlockParser.PL_MONTH_MAP
 
     @staticmethod
-    def _antiglue(text: str) -> str:
-        # -------------------
-        # 1. Исправление слипшихся слов
-        # -------------------
-        # строчные → заглавные: "CzekaszNaPrzesyłkę" -> "Czekasz Na Przesyłkę"
-        text = re.sub(r'([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
-        # после домена вставляем пробел: "allegromail.plPozdrawiamy" -> "allegromail.pl Pozdrawiamy"
-        text = re.sub(r'(\.[a-z]{2,})([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
-
-        # -------------------
-        # 2. Вставка пробела перед ключевыми словами/фразами
-        # -------------------
-        keywords = [
-            "Płatność 30 dni później",
-            "Płatność",
-            "Termin spłaty",
-            "Numer płatności",
-            "Koszt odroczenia",
-            "Całkowita kwota spłaty",
-            "Metoda płatności",
-            "Opcja spłaty",
-            "Szczegóły spłaty"
-        ]
-        for kw in keywords:
-            # если ключевое слово слиплось с предыдущим текстом, вставляем пробел
-            text = re.sub(rf'(?<!\s)(?={re.escape(kw)})', ' ', text)
-
-        # -------------------
-        # 3. Исправление слипшихся чисел после валюты
-        # -------------------
-        text = re.sub(r'(?<=zł)(?=\d)', ' ', text)
-
-        # -------------------
-        # 4. Очистка лишних пробелов
-        # -------------------
-        text = re.sub(r'\s+', ' ', text)
-        return text.strip()
-
-    @staticmethod
     def parse(text: str) -> dict:
         out = {}
 
-        # нормализация текста
-        text = PaymentBlockParser._antiglue(text)
-
         # ------------------ Парсинг суммы ------------------
-        # ищем ключевые слова и цифры, даже если слито
         m = re.search(r'(?:Płatność|Całkowita kwota spłaty)\s*([\d\s,.]+)zł', text)
-        if not m:
-            # полностью слитая строка
-            m = re.search(r'(?:Płatność|Całkowita kwota spłaty)([\d\s,.]+)zł', text)
         if m:
-            # убираем лишние пробелы внутри числа и меняем запятую на точку
             out["payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
 
         # ------------------ Термин сплаты ------------------
-        m = re.search(r'Termin spłaty\s*(\d{1,2} \w+ \d{4})', text)
-        if not m:
-            # слипшийся вариант
-            m = re.search(r'Termin spłaty(\d{1,2}\w+\d{4})', text)
-            if m:
-                s = m.group(1)
-                # вставляем пробелы между числом, месяцем и годом
-                s = re.sub(r'(\d{1,2})([a-zA-Ząćęłńóśźż]+)(\d{4})', r'\1 \2 \3', s)
-                m = re.match(r'(\d{1,2}) (\w+) (\d{4})', s)
-                if m:
-                    d, month_pl, y = m.groups()
-                    mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
-                    out["payment_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
-        else:
-            d, month_pl, y = re.match(r'(\d{1,2}) (\w+) (\d{4})', m.group(1)).groups()
+        m = re.search(r'Termin spłaty\s*(\d{1,2}) (\w+) (\d{4})', text)
+        if m:
+            day, month_pl, year = m.groups()
             mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
-            out["payment_term"] = f"{y}-{mm}-{int(d):02d}T00:00:00Z"
+            out["payment_term"] = f"{year}-{mm}-{int(day):02d}T00:00:00Z"
 
         # ------------------ ID платежа ------------------
         m = re.search(r'Numer płatności\s*([\w-]+)', text)
-        if not m:
-            m = re.search(r'Numer płatności([\w-]+)', text)
         if m:
             out["allegro_payment_id"] = m.group(1)
 
         # ------------------ Метод оплаты ------------------
-        # Если есть payment_term → это Allegro Pay Business
-        # if "payment_term" in out:
-        #     out["payment_method"] = "Allegro Pay Business"
-        # else:
-        #     out["payment_method"] = "Others"
+        # ищем ключевые слова в тексте
+        if re.search(r'Szczegóły spłaty Allegro Pay Business', text):
+            out["payment_method"] = "Allegro Pay Business"
+        elif m := re.search(r'Metoda płatności\s*([^N]+)Numer płatności', text):
+            out["payment_method"] = m.group(1).strip()
+        else:
+            out["payment_method"] = "Others"
 
         return out
 
@@ -502,13 +442,12 @@ class AllegroPayBusinessOrderParser:
         payment = PaymentBlockParser.parse(block3)
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
-        logger.debug(block1)
-        logger.debug(sale)
-        logger.debug(order_items)
+        # logger.debug(order_items)
+        logger.debug(block3)
         logger.debug(payment)
-        logger.debug(order)
-        logger.debug(recipient)
-        logger.debug("-----")
+        # logger.debug(order)
+        # logger.debug(recipient)
+        # logger.debug("-----")
 
         # allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
         # allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
@@ -522,18 +461,22 @@ class AllegroPayBusinessOrderParser:
         blocks = TextBlockSplitter.split_other(clean)
 
         # TODO: добавить проверку на устойчивость
-        # if not len(blocks) == 4:
-        #     logger.debug(f"HtmlCleaner: {clean}")
-        #     for block in blocks:
-        #         logger.debug(f"TextBlockSplitter: {block}")
-        #     return None, None, html
+        if not len(blocks) == 4:
+            logger.debug(f"HtmlCleaner: {clean}")
+            for block in blocks:
+                logger.debug(f"TextBlockSplitter: {block}")
+            return None, None, html
 
-        # block1, block2, block3, block4 = blocks
+        block1, block2, block3, block4 = blocks
 
-        # sale = SaleBlockParser.parse(block1)
-        # payment = PaymentBlockParser.parse(block3)
+        sale = SaleBlockParser.parse(block1)
+        payment = PaymentBlockParser.parse(block3)
 
-        # logger.debug(f"payment: {payment}\n{block3}")
-
+        # logger.debug(order_items)
+        logger.debug(block3)
+        logger.debug(payment)
+        # logger.debug(order)
+        # logger.debug(recipient)
+        # logger.debug("-----")
 
         return {}
