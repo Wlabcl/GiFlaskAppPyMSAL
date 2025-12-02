@@ -249,9 +249,9 @@ class RecipientBlockParser:
         "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
         "Arkop": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
         "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
-        "Biuro": "Rysia 1a / 102, 53-656 Wrocław",
-        "Biuro": "Białowieska, 101, 63, 54-234 Wroclaw",
-        "Biuro": "Stodolna 2 / 7, 54-104 Wrocław",
+        "Biuro_1": "Rysia 1a / 102, 53-656 Wrocław",
+        "Biuro_2": "Białowieska, 101, 63, 54-234 Wroclaw",
+        "Biuro_3": "Stodolna 2 / 7, 54-104 Wrocław",
         "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
         "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
         "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
@@ -269,12 +269,13 @@ class RecipientBlockParser:
     def parse(text: str) -> dict:
         out = {}
 
+        # ------------------ Получатель ------------------
         m = re.search(r'Dane odbiorcy przesyłki\s+([A-Z][a-zA-Z]+ [A-Z][a-zA-Z]+)', text)
         if m:
-            worker = m.group(1)
-            out["worker"] = worker
+            out["worker"] = m.group(1)
 
-            m2 = re.search(rf'{worker}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
+            # Адрес получателя
+            m2 = re.search(rf'{out["worker"]}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
             if m2:
                 addr = m2.group(1).strip()
                 for c in RecipientBlockParser.COMPANY_VARIANTS:
@@ -287,23 +288,38 @@ class RecipientBlockParser:
                         out["project_name"] = project_name
                         break
 
+        # Телефон получателя
         m = re.search(r'\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text)
         if m:
             out["worker_phone"] = " ".join(m.groups())
 
-        m = re.search(r'Dane sprzedającego\s+([A-Za-z0-9\-]+)', text)
-        if m:
-            out["seller_id"] = m.group(1)
-            out["seller_link"] = f"https://allegro.pl/uzytkownik/{m.group(1)}"
+        # ------------------ Продавцы ------------------
+        sellers = []
+        seller_blocks = re.findall(
+            r'(?:Dane sprzedającego|Dane sprzedających)\s+(.+?)(?=(?:Dane sprzedającego|Dane sprzedających|$))',
+            text,
+            re.DOTALL
+        )
+        for block in seller_blocks:
+            # разделяем блок на "отдельных" продавцов по шаблону: имя/логин и сразу email или телефон
+            individual_sellers = re.findall(r'([A-Za-z0-9\-_]+).*?(?:\+48\s?\d{3}\s?\d{3}\s?\d{3}|[\w\.-]+@[\w\.-]+)', block)
+            for seller_id in individual_sellers:
+                seller_link = f"https://allegro.pl/uzytkownik/{seller_id}"
+                # ищем телефон
+                m_phone = re.search(rf'{seller_id}.*?(\+48\s?\d{{3}}\s?\d{{3}}\s?\d{{3}})', block)
+                seller_phone = " ".join(m_phone.groups()) if m_phone else None
+                # ищем email
+                m_email = re.search(rf'{seller_id}.*?([\w\.-]+@[\w\.-]+)', block)
+                seller_email = m_email.group(1) if m_email else None
 
-        m = re.search(r'Dane sprzedającego.*?\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text, re.DOTALL)
-        if m:
-            out["seller_phone"] = " ".join(m.groups())
+                sellers.append({
+                    "seller_id": seller_id,
+                    "seller_link": seller_link,
+                    "seller_phone": seller_phone,
+                    "seller_email": seller_email
+                })
 
-        m = re.search(r'([\w\.-]+@[\w\.-]+)', text)
-        if m:
-            out["seller_email"] = m.group(1)
-
+        out["sellers"] = sellers
         return out
 
 
@@ -443,10 +459,10 @@ class AllegroPayBusinessOrderParser:
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
         # logger.debug(order_items)
-        logger.debug(block3)
-        logger.debug(payment)
+        logger.debug(block5)
+        # logger.debug(payment)
         # logger.debug(order)
-        # logger.debug(recipient)
+        logger.debug(recipient)
         # logger.debug("-----")
 
         # allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
@@ -471,12 +487,12 @@ class AllegroPayBusinessOrderParser:
 
         sale = SaleBlockParser.parse(block1)
         payment = PaymentBlockParser.parse(block3)
+        recipient = RecipientBlockParser.parse(block4)
 
         # logger.debug(order_items)
-        logger.debug(block3)
-        logger.debug(payment)
-        # logger.debug(order)
-        # logger.debug(recipient)
+        logger.debug(block4)
+        # logger.debug(payment)
+        logger.debug(recipient)
         # logger.debug("-----")
 
         return {}
