@@ -368,13 +368,13 @@ class AdminClientService:
 
         for msg in messages_list:
             if msg.subject.endswith("Allegro Pay Business"):
-                continue
                 body_content = msg.body.content
                 if not body_content:
                     logger.error(f"no body_content: {msg.message_id}")
                 
-                order, order_items, html = AllegroPayBusinessOrderParser.parse_abp(body_content)
-
+                # order, order_items, html = AllegroPayBusinessOrderParser.parse_abp(body_content)
+                order = AllegroPayBusinessOrderParser.parse_abp(body_content)
+                continue
                 #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
                 if html:
                     # my_save_html_export_file(html)
