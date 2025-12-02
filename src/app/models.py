@@ -24,6 +24,7 @@ class OrderData:
     sale_date: Optional[str] = None
     sale_month: Optional[str] = None
 
+    payment_method: Optional[float] = None
     payment_summ: Optional[float] = None
     payment_term: Optional[str] = None
     allegro_payment_id: Optional[str] = None
