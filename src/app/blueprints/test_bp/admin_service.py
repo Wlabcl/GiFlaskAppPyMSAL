@@ -155,12 +155,32 @@ class AdminClientService:
         self.client.set_resource("sites")
 
     def run(self):
-        data = self.client.create_list(
-            "sblgroupspzoo.sharepoint.com,f7ffb1ad-e233-45d8-99ee-c3657f484c36,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
-            "info_contractors",
-        )
+        user = "v.pivavarchyk@sblgroup.pl"
+        start_year = 2025
+        end_year = 2025
+        f_sender = "powiadomienia@allegro.pl"
+        order_subject_startswith = "Kupiłeś i zapłaciłeś"
 
-        return data
+        for year in range(start_year, end_year + 1):
+            for month in range(1, 13):
+                # if not month == 12:
+                #     continue
+
+                order_messages_list = self.client.get_messages_with_body(
+                    user_id=user,
+                    year=year,
+                    month=month,
+                    sender=f_sender,
+                    subject_startswith=order_subject_startswith
+                )
+
+                logger.debug(f"{year}-{month}")
+                logger.debug(f"Messages count: {len(order_messages_list)}")
+                logger.debug(f"-----------------")
+                
+                order_report = self.run_build_allegro_order_report(order_messages_list)
+
+        return {}
 
     def update_list_items_with_invoice_link(self):
 
@@ -348,13 +368,14 @@ class AdminClientService:
 
         for msg in messages_list:
             if msg.subject.endswith("Allegro Pay Business"):
+                continue
                 body_content = msg.body.content
                 if not body_content:
                     logger.error(f"no body_content: {msg.message_id}")
                 
-                order, order_items, html = AllegroPayBusinessOrderParser.parse(body_content)
+                order, order_items, html = AllegroPayBusinessOrderParser.parse_abp(body_content)
 
-#TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
+                #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
                 if html:
                     # my_save_html_export_file(html)
                     o = {"message_id": msg.message_id}
@@ -367,9 +388,11 @@ class AdminClientService:
                 orders_data.append(o)
                 orders_items_data.extend(o_i)
             else:
+                body_content = msg.body.content
+                if not body_content:
+                    logger.error(f"no body_content: {msg.message_id}")
 
-# TODO: добавть OtherAllegroOrderParser
-                continue
+                order = AllegroPayBusinessOrderParser.parse_other(body_content)
         
         return {"order_data": orders_data, "order_items_data": orders_items_data}
 

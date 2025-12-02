@@ -36,14 +36,59 @@ class HtmlCleaner:
 
 
 class TextBlockSplitter:
-    MARKERS = ["od", "Płatność", "Jak", "Dane"]
+    MARKERS = ["od", "RAZEM", "Płatność", "Dane"]
+    MARKERS_ABP = ["od", "Płatność", "Jak", "Dane"]
+    
+    @staticmethod
+    def _find_next_marker(text: str, marker: str):
+        """
+        Ищет marker в тексте:
+        1) сначала — как отдельное слово (\bmarker\b),
+        2) если не найдено — любое вхождение marker (учитывает склейку).
+        Возвращает объект re.Match или None.
+        Поиск не чувствителен к регистру.
+        """
+        # 1) поиск с границами слова
+        m = re.search(r'\b' + re.escape(marker) + r'\b', text, flags=re.IGNORECASE)
+        if m:
+            return m
+        # 2) второй шанс — любое вхождение (чтобы поймать склейку)
+        return re.search(re.escape(marker), text, flags=re.IGNORECASE)
 
     @staticmethod
-    def split(text: str) -> list[str]:
+    def split_other(text: str) -> list[str]:
+        blocks: list[str] = []
+        start_idx = 0
+        text_len = len(text)
+
+        for marker in TextBlockSplitter.MARKERS:
+            # ищем маркер в оставшейся части текста
+            sub = text[start_idx:]
+            if not sub:
+                break
+
+            m = TextBlockSplitter._find_next_marker(sub, marker)
+            if m:
+                # m.start() даёт индекс внутри sub, приводим к общему
+                end = start_idx + m.start()
+                blocks.append(text[start_idx:end].strip())
+                # сдвигаем курсор на начало найденного маркера,
+                # чтобы следующий маркер искался уже после него
+                start_idx = end
+            else:
+                # маркер не найден — прерываем цикл и добавим остаток позже
+                break
+
+        # добавляем оставшийся кусок текста
+        blocks.append(text[start_idx:].strip())
+        return blocks
+
+    @staticmethod
+    def split_abp(text: str) -> list[str]:
         blocks = []
         start_idx = 0
 
-        for marker in TextBlockSplitter.MARKERS:
+        for marker in TextBlockSplitter.MARKERS_ABP:
             m = re.search(r'\b' + re.escape(marker) + r'\b', text[start_idx:], flags=re.IGNORECASE)
             if m:
                 end = start_idx + m.start()
@@ -52,7 +97,6 @@ class TextBlockSplitter:
         blocks.append(text[start_idx:].strip())
 
         return blocks
-
 
 
 
@@ -384,11 +428,11 @@ class ReportBuilder:
 class AllegroPayBusinessOrderParser:
 
     @staticmethod
-    def parse(html: str) -> tuple[OrderData, list[OrderItemData]]:
+    def parse_abp(html: str) -> tuple[OrderData, list[OrderItemData]]:
         clean = HtmlCleaner.extract_clean_text(html)
-        blocks = TextBlockSplitter.split(clean)
+        blocks = TextBlockSplitter.split_abp(clean)
 
-# TODO: добавить проверку на устойчивость
+        # TODO: добавить проверку на устойчивость
         if not len(blocks) == 5:
             logger.debug(f"HtmlCleaner: {clean}")
             for block in blocks:
@@ -409,3 +453,24 @@ class AllegroPayBusinessOrderParser:
 
         return allegro_order, allegro_order_items, None
 
+    @staticmethod
+    def parse_other(html: str) -> tuple[OrderData, list[OrderItemData]]:
+        clean = HtmlCleaner.extract_clean_text(html)
+        blocks = TextBlockSplitter.split_other(clean)
+
+        # TODO: добавить проверку на устойчивость
+        if not len(blocks) == 5:
+            logger.debug(f"HtmlCleaner: {clean}")
+            for block in blocks:
+                logger.debug(f"TextBlockSplitter: {block}")
+            return None, None, html
+
+        block1, block2, block3, block4, block5 = blocks
+
+        sale = SaleBlockParser.parse(block1)
+        payment = PaymentBlockParser.parse(block3)
+
+        logger.debug(f"sale: {sale}\npayment: {payment}")
+
+
+        return {}
