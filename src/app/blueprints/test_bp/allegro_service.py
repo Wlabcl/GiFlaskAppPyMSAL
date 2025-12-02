@@ -1,5 +1,6 @@
 from dataclasses import asdict
 from typing import List
+from html import unescape
 import re
 from app.logs.logger import logger
 
@@ -11,7 +12,7 @@ from app.models import OrderData, OrderItemData
 
 class HtmlCleaner:
     @staticmethod
-    def extract_clean_text(html: str) -> str:
+    def extract_clean_text1(html: str) -> str:
         soup = BeautifulSoup(html, 'html.parser')
         text = " ".join(soup.get_text().split())
 
@@ -34,9 +35,62 @@ class HtmlCleaner:
 
         return m.group(0).strip() if m else ""
 
+    @staticmethod
+    def _extract_clean_text(html: str) -> str:
+        # 1) Декодируем HTML-сущности заранее
+        html = unescape(html.replace("\\/", "/"))
+
+        # 2) Нормализуем <br> → явный перенос строки
+        html = re.sub(r'<br\s*/?>', ' ', html, flags=re.IGNORECASE)
+        html = (
+            html
+            .replace("\u200c", "")     # Zero width non-joiner
+            .replace("\u200b", "")     # Zero width space (на всякий случай)
+            .replace("\u00a0", " ")    # Non-breaking space → обычный пробел
+            .replace("\u202f", " ")    # Узкий неразрывный пробел (часто в суммах)
+            .replace("\u00d7", "x")    # × → x (иначе регулярки ломаются)
+        )
+
+        soup = BeautifulSoup(html, 'html.parser')
+
+        # 3) Получаем текст с сохранением логической структуры
+        text = soup.get_text(separator=" ")
+
+        # 4) Финальная нормализация: убираем дубликаты переносов, но НЕ склеиваем строки
+        text = re.sub(r'\s+', ' ', text)
+        text = re.sub(r'(\d+),\s+(\d{1,2})', r'\1,\2', text)
+        text = text.strip()
+
+        return text
+
+    @staticmethod
+    def _extract_main_block(text: str) -> str:
+        start_marker = "z dnia"
+        end_marker = "Pozdrawiamy Allegro"
+        exclude_text = "Powyżej znajdują się dane adresowe więcej niż 1 sprzedającego. Zadbaj o dane innych i nie przekazuj dalej tej wiadomości."
+
+        start_idx = text.find(start_marker)
+        end_idx = text.find(end_marker)
+
+        if start_idx == -1 or end_idx == -1 or end_idx <= start_idx:
+            return ""  # если маркеры не найдены или в неправильном порядке
+
+        # +len(start_marker) чтобы не включать сам маркер в начало
+        main_block = text[start_idx + len(start_marker):end_idx].strip()
+        main_block = main_block.replace(exclude_text, "").strip()
+
+        return main_block
+    
+    @staticmethod
+    def run(html):
+        text = HtmlCleaner._extract_clean_text(html)
+        main_block = HtmlCleaner._extract_main_block(text)
+        logger.debug(main_block)
+        return main_block
+
 
 class TextBlockSplitter:
-    MARKERS = ["od", "RAZEM", "Płatność", "Dane"]
+    MARKERS = ["od", "Płatność", "Dane"]
     MARKERS_ABP = ["od", "Płatność", "Jak", "Dane"]
     
     @staticmethod
@@ -99,7 +153,6 @@ class TextBlockSplitter:
         return blocks
 
 
-
 class SaleBlockParser:
     PL_MONTH_MAP = {
         "stycznia": "01",
@@ -145,54 +198,54 @@ class SaleBlockParser:
         return {"sale_date": iso, "sale_month": month_nom.capitalize()}
 
 
-def antiglue(text: str) -> str:
-    # -------------------
-    # 1. Исправление слипшихся слов
-    # -------------------
-    # строчные → заглавные: "CzekaszNaPrzesyłkę" -> "Czekasz Na Przesyłkę"
-    text = re.sub(r'([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
-    # после домена вставляем пробел: "allegromail.plPozdrawiamy" -> "allegromail.pl Pozdrawiamy"
-    text = re.sub(r'(\.[a-z]{2,})([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
-
-    # -------------------
-    # 2. Вставка пробела перед ключевыми словами/фразами
-    # -------------------
-    keywords = [
-        "Płatność 30 dni później",
-        "Płatność",
-        "Termin spłaty",
-        "Numer płatności",
-        "Koszt odroczenia",
-        "Całkowita kwota spłaty",
-        "Metoda płatności",
-        "Opcja spłaty",
-        "Szczegóły spłaty"
-    ]
-    for kw in keywords:
-        # если ключевое слово слиплось с предыдущим текстом, вставляем пробел
-        text = re.sub(rf'(?<!\s)(?={re.escape(kw)})', ' ', text)
-
-    # -------------------
-    # 3. Исправление слипшихся чисел после валюты
-    # -------------------
-    text = re.sub(r'(?<=zł)(?=\d)', ' ', text)
-
-    # -------------------
-    # 4. Очистка лишних пробелов
-    # -------------------
-    text = re.sub(r'\s+', ' ', text)
-    return text.strip()
-
-
 class PaymentBlockParser:
     PL_MONTH_MAP = SaleBlockParser.PL_MONTH_MAP
+
+    @staticmethod
+    def _antiglue(text: str) -> str:
+        # -------------------
+        # 1. Исправление слипшихся слов
+        # -------------------
+        # строчные → заглавные: "CzekaszNaPrzesyłkę" -> "Czekasz Na Przesyłkę"
+        text = re.sub(r'([a-ząćęłńóśźż])([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+        # после домена вставляем пробел: "allegromail.plPozdrawiamy" -> "allegromail.pl Pozdrawiamy"
+        text = re.sub(r'(\.[a-z]{2,})([A-ZĄĆĘŁŃÓŚŹŻ])', r'\1 \2', text)
+
+        # -------------------
+        # 2. Вставка пробела перед ключевыми словами/фразами
+        # -------------------
+        keywords = [
+            "Płatność 30 dni później",
+            "Płatność",
+            "Termin spłaty",
+            "Numer płatności",
+            "Koszt odroczenia",
+            "Całkowita kwota spłaty",
+            "Metoda płatności",
+            "Opcja spłaty",
+            "Szczegóły spłaty"
+        ]
+        for kw in keywords:
+            # если ключевое слово слиплось с предыдущим текстом, вставляем пробел
+            text = re.sub(rf'(?<!\s)(?={re.escape(kw)})', ' ', text)
+
+        # -------------------
+        # 3. Исправление слипшихся чисел после валюты
+        # -------------------
+        text = re.sub(r'(?<=zł)(?=\d)', ' ', text)
+
+        # -------------------
+        # 4. Очистка лишних пробелов
+        # -------------------
+        text = re.sub(r'\s+', ' ', text)
+        return text.strip()
 
     @staticmethod
     def parse(text: str) -> dict:
         out = {}
 
         # нормализация текста
-        text = antiglue(text)
+        text = PaymentBlockParser._antiglue(text)
 
         # ------------------ Парсинг суммы ------------------
         # ищем ключевые слова и цифры, даже если слито
@@ -203,7 +256,6 @@ class PaymentBlockParser:
         if m:
             # убираем лишние пробелы внутри числа и меняем запятую на точку
             out["payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
-
 
         # ------------------ Термин сплаты ------------------
         m = re.search(r'Termin spłaty\s*(\d{1,2} \w+ \d{4})', text)
@@ -231,9 +283,14 @@ class PaymentBlockParser:
         if m:
             out["allegro_payment_id"] = m.group(1)
 
+        # ------------------ Метод оплаты ------------------
+        # Если есть payment_term → это Allegro Pay Business
+        # if "payment_term" in out:
+        #     out["payment_method"] = "Allegro Pay Business"
+        # else:
+        #     out["payment_method"] = "Others"
+
         return out
-
-
 
 
 class OrderBlockParser:
@@ -308,8 +365,6 @@ class RecipientBlockParser:
             out["seller_email"] = m.group(1)
 
         return out
-
-
 
 
 class DeliveryBlockParser:
@@ -429,7 +484,7 @@ class AllegroPayBusinessOrderParser:
 
     @staticmethod
     def parse_abp(html: str) -> tuple[OrderData, list[OrderItemData]]:
-        clean = HtmlCleaner.extract_clean_text(html)
+        clean = HtmlCleaner.run(html)
         blocks = TextBlockSplitter.split_abp(clean)
 
         # TODO: добавить проверку на устойчивость
@@ -447,30 +502,38 @@ class AllegroPayBusinessOrderParser:
         payment = PaymentBlockParser.parse(block3)
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
+        logger.debug(block1)
+        logger.debug(sale)
+        logger.debug(order_items)
+        logger.debug(payment)
+        logger.debug(order)
+        logger.debug(recipient)
+        logger.debug("-----")
 
-        allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
-        allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
+        # allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
+        # allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
 
-        return allegro_order, allegro_order_items, None
+        # return allegro_order, allegro_order_items, None
+        return {}
 
     @staticmethod
     def parse_other(html: str) -> tuple[OrderData, list[OrderItemData]]:
-        clean = HtmlCleaner.extract_clean_text(html)
+        clean = HtmlCleaner.run(html)
         blocks = TextBlockSplitter.split_other(clean)
 
         # TODO: добавить проверку на устойчивость
-        if not len(blocks) == 5:
-            logger.debug(f"HtmlCleaner: {clean}")
-            for block in blocks:
-                logger.debug(f"TextBlockSplitter: {block}")
-            return None, None, html
+        # if not len(blocks) == 4:
+        #     logger.debug(f"HtmlCleaner: {clean}")
+        #     for block in blocks:
+        #         logger.debug(f"TextBlockSplitter: {block}")
+        #     return None, None, html
 
-        block1, block2, block3, block4, block5 = blocks
+        # block1, block2, block3, block4 = blocks
 
-        sale = SaleBlockParser.parse(block1)
-        payment = PaymentBlockParser.parse(block3)
+        # sale = SaleBlockParser.parse(block1)
+        # payment = PaymentBlockParser.parse(block3)
 
-        logger.debug(f"sale: {sale}\npayment: {payment}")
+        # logger.debug(f"payment: {payment}\n{block3}")
 
 
         return {}
