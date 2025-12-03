@@ -1,12 +1,12 @@
-from dataclasses import asdict
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from html import unescape
 import re
+from dataclasses import dataclass
 from app.logs.logger import logger
 
 from bs4 import BeautifulSoup
 
-from app.models import OrderData, OrderItemData
+from app.models import OrderData, OrderItemData, Message
 
 
 
@@ -151,7 +151,7 @@ class TextBlockSplitter:
 
         return blocks
 
-
+# {"sale_date": iso, "sale_month": month_nom.capitalize()}
 class SaleBlockParser:
     PL_MONTH_MAP = {
         "stycznia": "01",
@@ -230,6 +230,8 @@ class PaymentBlockParser:
         else:
             out["payment_method"] = "Others"
 
+        # logger.debug(f"text: {text}")
+        # logger.debug(f"out: {out}")
         return out
 
 
@@ -240,7 +242,7 @@ class OrderBlockParser:
         m = re.search(r'Tytuł przelewu\s*([\w-]+)', text)
         return {
             "allegro_order_id": m.group(1).replace("Kwota", ""),
-            "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1).replace("Kwota", "")}"
+            # "allegro_order_link": f"https://allegro.pl/moje-allegro/zakupy/kupione/{m.group(1).replace("Kwota", "")}"
         } if m else {}
 
 
@@ -335,7 +337,7 @@ class RecipientBlockParser:
                         "seller_email": seller_email
                     })
 
-        out["sellers"] = sellers
+        # out["sellers"] = sellers
         return out
 
 
@@ -388,7 +390,7 @@ class DeliveryBlockParser:
         return delivery_data
 
 
-class OfferAllegroPayBusinessBlockParser:
+class OffersParser:
 
     @staticmethod
     def parse(input_block: str) -> List[OrderItemData]:
@@ -463,38 +465,11 @@ class OfferAllegroPayBusinessBlockParser:
                     seller_id=seller_id,
                     **delivery_info
                 )
-                item.item_link = f"https://allegro.pl/oferta/{item_id}"
+                # item.item_link = f"https://allegro.pl/oferta/{item_id}"
 
                 items.append(item)
 
         return items
-
-
-
-
-class ReportBuilder:
-    @staticmethod
-    def build_allegro_order(*dicts) -> OrderData:
-        merged = {}
-        for d in dicts:
-            merged.update(d)
-
-        return OrderData(**merged)
-    
-    @staticmethod
-    def build_allegro_order_items(items: list[OrderItemData], order_dict: dict) -> list[OrderItemData]:
-        order_id = order_dict.get("allegro_order_id", "")
-        for item in items:
-            item.allegro_order_id = order_id
-        return items
-
-    @staticmethod
-    def order_as_dict(order: OrderData) -> dict:
-        return asdict(order)
-    
-    @staticmethod
-    def order_items_as_list_dict(order_items: List[OrderItemData]) -> list[dict]:
-        return [asdict(item) for item in order_items]
 
 
 class AllegroParser:
@@ -524,8 +499,6 @@ class AllegroParser:
 
         return {"error": False, "parsed": blocks}
 
-    # ---------------------------------------------------------------
-
     @staticmethod
     def parse_abp(html: str) -> dict:
         clean = HtmlCleaner.run(html)
@@ -539,17 +512,18 @@ class AllegroParser:
             return check
 
         block1, block2, block3, block4, block5 = check["parsed"]
-
+        for block in check["parsed"]:
+            logger.debug(block)
+        logger.debug("---")
+        
         return {
             "error": False,
             "sale": SaleBlockParser.parse(block1),
-            "order_items": OfferAllegroPayBusinessBlockParser.parse(block2),
+            "order_items": OffersParser.parse(block2),
             "payment": PaymentBlockParser.parse(block3),
             "order": OrderBlockParser.parse(block4),
             "recipient": RecipientBlockParser.parse(block5),
         }
-
-    # ---------------------------------------------------------------
 
     @staticmethod
     def parse_other(html: str) -> dict:
@@ -564,12 +538,83 @@ class AllegroParser:
             return check
 
         block1, block2, block3, block4 = check["parsed"]
+        for block in check["parsed"]:
+            logger.debug(block)
+        logger.debug("---")
 
         return {
             "error": False,
             "sale": SaleBlockParser.parse(block1),
-            "order_items": OfferAllegroPayBusinessBlockParser.parse(block2),
+            "order_items": OffersParser.parse(block2),
             "payment": PaymentBlockParser.parse(block3),
-            "order": None,
+            "order": "",
             "recipient": RecipientBlockParser.parse(block4),
         }
+
+@dataclass
+class ReportBuilder:
+    allegro_order_items: List[OrderItemData] = None
+    allegro_orders: List[OrderData] = None
+
+    def __post_init__(self):
+        self.allegro_order_items = []
+        self.allegro_orders = []
+
+    def build_from_messages(self, messages_list: List[Message]) -> Tuple[List[OrderItemData], List[OrderData]]:
+        for msg in messages_list:
+            body_content = msg.body.content
+            if not body_content:
+                logger.error(f"No body content: {msg.message_id}")
+                continue
+
+            # Парсим сообщение в зависимости от типа
+            if msg.subject.endswith("Allegro Pay Business"):
+                order_data_dict = AllegroParser.parse_abp(body_content)
+                # logger.debug(f"ABP parsed: {order_data_dict}")
+            else:
+                order_data_dict = AllegroParser.parse_other(body_content)
+                # logger.debug(f"Other parsed: {order_data_dict}")
+
+            if order_data_dict.get("error"):
+                logger.error(
+                    f"Parse error for message {msg.message_id}: "
+                    f"type={order_data_dict.get('error_type')} "
+                    f"expected={order_data_dict.get('expected')} "
+                    f"got={order_data_dict.get('got')}"
+                )
+                # можно продолжить, можно накопить ошибки
+                continue
+
+            continue
+            # Формируем OrderData
+            recipient = order_data_dict.get("recipient", {})
+            payment = order_data_dict.get("payment", {})
+            sale = order_data_dict.get("sale", {})
+
+            order_info = OrderData(
+                message_id=msg.message_id,
+                sale_date=sale.get("sale_date"),
+                sale_month=sale.get("sale_month"),
+                payment_method=payment.get("payment_method"),
+                payment_summ=payment.get("payment_summ"),
+                payment_term=payment.get("payment_term"),
+                allegro_payment_id=payment.get("allegro_payment_id"),
+                worker=recipient.get("worker"),
+                project_address=recipient.get("project_address"),
+                project_name=recipient.get("project_name"),
+                worker_phone=recipient.get("worker_phone"),
+                seller_id=recipient.get("sellers").get("seller_id"),
+                seller_count=len(recipient.get("sellers", [])) if "sellers" in recipient else 1,
+                has_invoice=bool(not order_data_dict.get("order"))
+            )
+
+            self.allegro_orders.append(order_info)
+
+            # Формируем список OrderItemData
+            items: List[OrderItemData] = order_data_dict.get("order_items", [])
+            for item in items:
+                item.allegro_order_id = order_info.allegro_payment_id  # Привязка к платежу/заказу
+            self.allegro_order_items.extend(items)
+
+        return self.allegro_order_items, self.allegro_orders
+

@@ -163,7 +163,7 @@ class AdminClientService:
 
         for year in range(start_year, end_year + 1):
             for month in range(1, 13):
-                if not month == 3:
+                if not month == 12:
                     continue
 
                 order_messages_list = self.client.get_messages_with_body(
@@ -178,9 +178,20 @@ class AdminClientService:
                 logger.debug(f"Messages count: {len(order_messages_list)}")
                 logger.debug(f"-----------------")
                 
-                order_report = self.run_build_allegro_order_report(order_messages_list)
+                # order_report = self.run_build_allegro_order_report(order_messages_list)
+                report_builder = ReportBuilder()
 
-        return order_report
+                # передаем список сообщений (Message) из твоей логики
+                allegro_order_items, allegro_orders = report_builder.build_from_messages(order_messages_list)
+
+                # allegro_order_items — список OrderItemData
+                # allegro_orders — список OrderData
+                # for order in allegro_orders:
+                #     print(order)
+                # for item in allegro_order_items:
+                #     print(item)
+
+        return {"allegro_order_items": allegro_order_items, "allegro_orders": allegro_orders}
 
     def update_list_items_with_invoice_link(self):
 
