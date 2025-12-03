@@ -1,5 +1,5 @@
 from dataclasses import asdict
-from typing import List
+from typing import List, Optional
 from html import unescape
 import re
 from app.logs.logger import logger
@@ -325,39 +325,38 @@ class RecipientBlockParser:
 
 class DeliveryBlockParser:
     @staticmethod
-    def parse(offer_block: str) -> dict:
+    def extract_block(text: str) -> Optional[str]:
         """
-        Извлекает информацию о доставке из блока оффера.
-        Возвращает словарь:
-        {
-            "delivery_id": "Allegro One Box",
-            "delivery_address": "Canaletta 4",
-            "delivery_date": "sob. 8 mar. w punkcie"
-        }
+        Вырезает фрагмент от 'Metoda dostawy' до 'Przejdź do Szczegółów zakupu'.
         """
-        m = re.search(r'Metoda dostawy\s*(.*?)\s*Przejdź do Szczegółów zakupu', offer_block, re.DOTALL)
-        if not m:
+        m = re.search(
+            r'Metoda dostawy\s*(.*?)\s*Przejdź do Szczegółów zakupu',
+            text,
+            re.DOTALL
+        )
+        return m.group(1) if m else None
+
+    @staticmethod
+    def parse(delivery_text: str) -> dict:
+        """
+        Парсит текст доставки.
+        """
+        if not delivery_text:
             return {}
 
-        delivery_text = " ".join(m.group(1).split())
+        t = " ".join(delivery_text.split())
 
-        if delivery_text.startswith("Kurier,"):
-            # delivery_id — первая часть "Kurier, DPD"
-            delivery_id_match = re.match(r'(Kurier, [^,]+)', delivery_text)
-            delivery_id = delivery_id_match.group(1) if delivery_id_match else "Kurier"
+        # ID доставки = первая часть до запятой
+        m_id = re.match(r'([^,]+)', t)
+        delivery_id = m_id.group(1).strip() if m_id else None
 
-            # delivery_address — всё после delivery_id до первой цифры включительно
-            addr_match = re.search(rf'{re.escape(delivery_id)},?\s*(.*?\d+)', delivery_text)
-            delivery_address = addr_match.group(1).strip() if addr_match else None
+        # Адрес = первая последовательность "что-то + число"
+        m_addr = re.search(r',\s*([^,]*\d+)', t)
+        delivery_address = m_addr.group(1).strip() if m_addr else None
 
-        else:
-            delivery_id_match = re.match(r'([^,]+)', delivery_text)
-            delivery_address_match = re.search(r',\s*([^0-9]+[0-9]*)', delivery_text)
-            delivery_address = delivery_address_match.group(1).strip() if delivery_address_match else None
-        delivery_id = delivery_id_match.group(1).strip() if delivery_id_match else None
-
-        delivery_date_match = re.search(r'Przewidywany czas dostawy\s*(.*)', delivery_text)
-        delivery_date = delivery_date_match.group(1).strip() if delivery_date_match else None
+        # Дата (если есть)
+        m_date = re.search(r'Przewidywany czas dostawy\s*(.+)', t)
+        delivery_date = m_date.group(1).strip() if m_date else None
 
         return {
             "delivery_id": delivery_id,
@@ -369,42 +368,82 @@ class DeliveryBlockParser:
 class OfferAllegroPayBusinessBlockParser:
 
     @staticmethod
-    def parse(offer_block: str) -> List[OrderItemData]:
-        # Продавец — всегда одно слово после "od "
-        seller_match = re.match(r'od (\S+)', offer_block)
-        seller_id = seller_match.group(1) if seller_match else None
+    def parse(input_block: str) -> List[OrderItemData]:
+        """
+        Поддержка:
+        • Один продавец
+        • Много продавцов: каждый начинается с "od <seller_id>"
+        """
+        text = input_block.strip()
+
+        # Все подблоки вида: "od SELLER ... (до следующего od)"
+        seller_blocks = []
+        pattern = re.compile(r'\bod (\S+)', re.IGNORECASE)
+        matches = list(pattern.finditer(text))
+
+        if not matches:
+            return []
+
+        for i, m in enumerate(matches):
+            seller_id = m.group(1)
+            start = m.end()
+
+            if i + 1 < len(matches):
+                end = matches[i + 1].start()
+            else:
+                end = len(text)
+
+            block_text = text[start:end].strip()
+            seller_blocks.append((seller_id, block_text))
 
         items: List[OrderItemData] = []
 
-        # Находим все товары: название + (ID) + сумма + (опционально item_quantity × item_price)
-        item_pattern = re.compile(
-            r'([A-Z].+?)\s+\((\d+)\)\s+([\d\s,]+) zł(?: (\d+) × ([\d\s,]+) zł)?'
-        )
+        # -------------------------------------------
+        # Обработка каждого продавца
+        # -------------------------------------------
+        for seller_id, block_text in seller_blocks:
 
-        delivery_info = DeliveryBlockParser.parse(offer_block)
+            # 1) Вырезаем блок доставки (он общий для всех товаров под одним продавцом)
+            delivery_raw = DeliveryBlockParser.extract_block(block_text)
+            delivery_info = DeliveryBlockParser.parse(delivery_raw)
 
-        for m in item_pattern.finditer(offer_block):
-            item_name = m.group(1).strip()
-            item_id = m.group(2)
-            sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
-            item_quantity = int(m.group(4)) if m.group(4) else 1
-            item_price = float(m.group(5).replace(" ", "").replace(",", ".")) if m.group(5) else sum_price
-
-            item = OrderItemData(
-                item_name=item_name,
-                item_id=item_id,
-                item_quantity=item_quantity,
-                item_price=item_price,
-                # sum=sum_price,
-                seller_id=seller_id,
-                **delivery_info,
+            # 2) Удаляем блок доставки из текста, чтобы товары не "склеивались" с ним
+            block_without_delivery = re.sub(
+                r'Metoda dostawy\s*.*?Przejdź do Szczegółów zakupu',
+                '',
+                block_text,
+                flags=re.DOTALL
             )
 
-            # Можно сразу формировать ссылку на товар
-            item.item_link = f"https://allegro.pl/oferta/{item_id}"
+            # 3) Находим товары
+            item_pattern = re.compile(
+                r'([A-ZĄĆĘŁŃÓŚŹŻ].+?)\s+\((\d+)\)\s+([\d\s,]+) zł(?:\s+(\d+)\s*x\s*([\d\s,]+) zł)?',
+                re.DOTALL
+            )
 
-            items.append(item)
-            
+            for m in item_pattern.finditer(block_without_delivery):
+                raw_name = m.group(1).strip()
+                item_id = m.group(2)
+                sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
+
+                qty = int(m.group(4)) if m.group(4) else 1
+                price_each = (
+                    float(m.group(5).replace(" ", "").replace(",", "."))
+                    if m.group(5) else sum_price
+                )
+
+                item = OrderItemData(
+                    item_name=raw_name,
+                    item_id=item_id,
+                    item_quantity=qty,
+                    item_price=price_each,
+                    seller_id=seller_id,
+                    **delivery_info
+                )
+                item.item_link = f"https://allegro.pl/oferta/{item_id}"
+
+                items.append(item)
+
         return items
 
 
@@ -458,12 +497,10 @@ class AllegroPayBusinessOrderParser:
         payment = PaymentBlockParser.parse(block3)
         order = OrderBlockParser.parse(block4)
         recipient = RecipientBlockParser.parse(block5)
-        # logger.debug(order_items)
-        logger.debug(block5)
-        # logger.debug(payment)
-        # logger.debug(order)
-        logger.debug(recipient)
-        # logger.debug("-----")
+
+        logger.debug(block2)
+        logger.debug(order_items)
+        logger.debug("-----")
 
         # allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
         # allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
@@ -486,13 +523,12 @@ class AllegroPayBusinessOrderParser:
         block1, block2, block3, block4 = blocks
 
         sale = SaleBlockParser.parse(block1)
+        order_items = OfferAllegroPayBusinessBlockParser.parse(block2)
         payment = PaymentBlockParser.parse(block3)
         recipient = RecipientBlockParser.parse(block4)
 
-        # logger.debug(order_items)
-        logger.debug(block4)
-        # logger.debug(payment)
-        logger.debug(recipient)
-        # logger.debug("-----")
+        logger.debug(block2)
+        logger.debug(order_items)
+        logger.debug("-----")
 
         return {}
