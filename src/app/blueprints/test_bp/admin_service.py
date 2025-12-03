@@ -1,7 +1,7 @@
 from app.logs.logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
-from .allegro_service import AllegroPayBusinessOrderParser, ReportBuilder
+from .allegro_service import AllegroParser, ReportBuilder
 
 import os
 import datetime
@@ -163,8 +163,8 @@ class AdminClientService:
 
         for year in range(start_year, end_year + 1):
             for month in range(1, 13):
-                # if not month == 12:
-                #     continue
+                if not month == 3:
+                    continue
 
                 order_messages_list = self.client.get_messages_with_body(
                     user_id=user,
@@ -180,7 +180,7 @@ class AdminClientService:
                 
                 order_report = self.run_build_allegro_order_report(order_messages_list)
 
-        return {}
+        return order_report
 
     def update_list_items_with_invoice_link(self):
 
@@ -362,39 +362,52 @@ class AdminClientService:
 
         return data
 
-    def run_build_allegro_order_report(self, messages_list: list[Message]) -> dict[list[dict], list[dict]]:
-        orders_data: list[dict] = []
-        orders_items_data: list[dict] = []
+    def run_build_allegro_order_report(self, messages_list: list[Message]):
+        results = []
 
         for msg in messages_list:
-            if msg.subject.endswith("Allegro Pay Business"):
-                body_content = msg.body.content
-                if not body_content:
-                    logger.error(f"no body_content: {msg.message_id}")
-                
-                # order, order_items, html = AllegroPayBusinessOrderParser.parse_abp(body_content)
-                order = AllegroPayBusinessOrderParser.parse_abp(body_content)
+            body = msg.body.content
+            if not body:
+                logger.error(f"no body_content: {msg.message_id}")
                 continue
-                #TODO: Проверить ООП. Подготовить и использовать классы для Postgres и заменить дата-классы
-                if html:
-                    # my_save_html_export_file(html)
-                    o = {"message_id": msg.message_id}
-                    o_i = [[]]
 
-                order.message_id = msg.message_id
-                o = ReportBuilder.order_as_dict(order)
-                o_i = ReportBuilder.order_items_as_list_dict(order_items)
-
-                orders_data.append(o)
-                orders_items_data.extend(o_i)
+            # ---------------- Тип письма ----------------
+            if msg.subject.endswith("Allegro Pay Business"):
+                parsed = AllegroParser.parse_abp(body)
+                logger.debug(f"[ABP] parse result: {parsed}")
             else:
-                body_content = msg.body.content
-                if not body_content:
-                    logger.error(f"no body_content: {msg.message_id}")
+                parsed = AllegroParser.parse_other(body)
+                logger.debug(f"[OTH] parse result: {parsed}")
 
-                order = AllegroPayBusinessOrderParser.parse_other(body_content)
-        
-        return {"order_data": orders_data, "order_items_data": orders_items_data}
+            # ---------------- Проверка на ошибки ----------------
+            if parsed.get("error"):
+                logger.error(
+                    f"Parse error for message {msg.message_id}: "
+                    f"type={parsed.get('error_type')} "
+                    f"expected={parsed.get('expected')} "
+                    f"got={parsed.get('got')}"
+                )
+                # можно продолжить, можно накопить ошибки
+                continue
+
+            # ---------------- Нормальная обработка ----------------
+            sale = parsed["sale"]
+            items = parsed["order_items"]
+            payment = parsed["payment"]
+            order = parsed.get("order")      # может быть None
+            recipient = parsed["recipient"]
+
+            results.append({
+                "message_id": msg.message_id,
+                "sale": sale,
+                "order_items": items,
+                "payment": payment,
+                "order": order,
+                "recipient": recipient
+            })
+
+        return results
+
 
 
 
