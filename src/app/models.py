@@ -10,10 +10,8 @@ class OrderItemData:
     item_id: Optional[str] = None
     item_quantity: Optional[int] = None
     item_price: Optional[float] = None
-    # sum: Optional[float] = None
     seller_id: Optional[str] = None
     allegro_order_id: Optional[str] = None
-    item_link: Optional[str] = None
     delivery_id: Optional[str] = None
     delivery_address: Optional[str] = None
     delivery_date: Optional[str] = None
@@ -36,13 +34,9 @@ class OrderData:
     worker_phone: Optional[str] = None
 
     seller_id: Optional[str] = None
-    seller_phone: Optional[str] = None
-    seller_email: Optional[str] = None
+    seller_count: Optional[str] = None
 
-    allegro_order_link: Optional[str] = None
-    seller_link: Optional[str] = None
     has_invoice: bool = False
-    invoice_link: Optional[str] = None
 
 @dataclass
 class ForBuildInvoiceItem:
