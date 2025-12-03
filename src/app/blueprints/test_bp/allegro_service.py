@@ -474,61 +474,79 @@ class ReportBuilder:
         return [asdict(item) for item in order_items]
 
 
-
-class AllegroPayBusinessOrderParser:
+class AllegroParser:
 
     @staticmethod
-    def parse_abp(html: str) -> tuple[OrderData, list[OrderItemData]]:
+    def _parse_common(clean: str, blocks: list, expected: int, mode: str):
+        """
+        Универсальный обработчик:
+        - проверяет количество блоков
+        - логирует отклонение
+        - возвращает унифицированный ответ
+        """
+
+        if len(blocks) != expected:
+            logger.debug(f"[{mode}] HtmlCleaner output:\n{clean}")
+            for i, block in enumerate(blocks, 1):
+                logger.debug(f"[{mode}] Block {i}:\n{block}")
+
+            return {
+                "error": True,
+                "error_type": "wrong_block_count",
+                "expected": expected,
+                "got": len(blocks),
+                "raw": clean,
+                "parsed": None,
+            }
+
+        return {"error": False, "parsed": blocks}
+
+    # ---------------------------------------------------------------
+
+    @staticmethod
+    def parse_abp(html: str) -> dict:
         clean = HtmlCleaner.run(html)
         blocks = TextBlockSplitter.split_abp(clean)
 
-        # TODO: добавить проверку на устойчивость
-        if not len(blocks) == 5:
-            logger.debug(f"HtmlCleaner: {clean}")
-            for block in blocks:
-                logger.debug(f"TextBlockSplitter: {block}")
-            return None, None, html
-            
+        check = AllegroParser._parse_common(
+            clean, blocks, expected=5, mode="ABP"
+        )
 
-        block1, block2, block3, block4, block5 = blocks
+        if check["error"]:
+            return check
 
-        sale = SaleBlockParser.parse(block1)
-        order_items = OfferAllegroPayBusinessBlockParser.parse(block2)
-        payment = PaymentBlockParser.parse(block3)
-        order = OrderBlockParser.parse(block4)
-        recipient = RecipientBlockParser.parse(block5)
+        block1, block2, block3, block4, block5 = check["parsed"]
 
-        logger.debug(block2)
-        logger.debug(order_items)
-        logger.debug("-----")
+        return {
+            "error": False,
+            "sale": SaleBlockParser.parse(block1),
+            "order_items": OfferAllegroPayBusinessBlockParser.parse(block2),
+            "payment": PaymentBlockParser.parse(block3),
+            "order": OrderBlockParser.parse(block4),
+            "recipient": RecipientBlockParser.parse(block5),
+        }
 
-        # allegro_order = ReportBuilder.build_allegro_order(sale, payment, order, recipient)
-        # allegro_order_items = ReportBuilder.build_allegro_order_items(order_items, order)
-
-        # return allegro_order, allegro_order_items, None
-        return {}
+    # ---------------------------------------------------------------
 
     @staticmethod
-    def parse_other(html: str) -> tuple[OrderData, list[OrderItemData]]:
+    def parse_other(html: str) -> dict:
         clean = HtmlCleaner.run(html)
         blocks = TextBlockSplitter.split_other(clean)
 
-        # TODO: добавить проверку на устойчивость
-        if not len(blocks) == 4:
-            logger.debug(f"HtmlCleaner: {clean}")
-            for block in blocks:
-                logger.debug(f"TextBlockSplitter: {block}")
-            return None, None, html
+        check = AllegroParser._parse_common(
+            clean, blocks, expected=4, mode="OTHER"
+        )
 
-        block1, block2, block3, block4 = blocks
+        if check["error"]:
+            return check
 
-        sale = SaleBlockParser.parse(block1)
-        order_items = OfferAllegroPayBusinessBlockParser.parse(block2)
-        payment = PaymentBlockParser.parse(block3)
-        recipient = RecipientBlockParser.parse(block4)
+        block1, block2, block3, block4 = check["parsed"]
 
-        logger.debug(block2)
-        logger.debug(order_items)
-        logger.debug("-----")
-
-        return {}
+        return {
+            "error": False,
+            "sale": SaleBlockParser.parse(block1),
+            "order_items": OfferAllegroPayBusinessBlockParser.parse(block2),
+            "payment": PaymentBlockParser.parse(block3),
+            "order": None,
+            "recipient": RecipientBlockParser.parse(block4),
+        }
