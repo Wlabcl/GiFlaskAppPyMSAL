@@ -300,24 +300,40 @@ class RecipientBlockParser:
             text,
             re.DOTALL
         )
-        for block in seller_blocks:
-            # разделяем блок на "отдельных" продавцов по шаблону: имя/логин и сразу email или телефон
-            individual_sellers = re.findall(r'([A-Za-z0-9\-_]+).*?(?:\+48\s?\d{3}\s?\d{3}\s?\d{3}|[\w\.-]+@[\w\.-]+)', block)
-            for seller_id in individual_sellers:
-                seller_link = f"https://allegro.pl/uzytkownik/{seller_id}"
-                # ищем телефон
-                m_phone = re.search(rf'{seller_id}.*?(\+48\s?\d{{3}}\s?\d{{3}}\s?\d{{3}})', block)
-                seller_phone = " ".join(m_phone.groups()) if m_phone else None
-                # ищем email
-                m_email = re.search(rf'{seller_id}.*?([\w\.-]+@[\w\.-]+)', block)
-                seller_email = m_email.group(1) if m_email else None
 
-                sellers.append({
-                    "seller_id": seller_id,
-                    "seller_link": seller_link,
-                    "seller_phone": seller_phone,
-                    "seller_email": seller_email
-                })
+        for block in seller_blocks:
+            block = block.strip()
+            if not block:
+                continue
+
+            # разделяем на отдельных продавцов по email
+            individual_blocks = re.findall(r'(.+?@allegromail\.pl)', block)
+            if individual_blocks:
+                start = 0
+                for email_full in individual_blocks:
+                    # получаем кусок текста до этого email
+                    idx = block.find(email_full, start)
+                    seller_text = block[start:idx + len(email_full)].strip()
+                    start = idx + len(email_full)
+
+                    # seller_id — первое слово блока
+                    seller_id = seller_text.split()[0]
+                    seller_link = f"https://allegro.pl/uzytkownik/{seller_id}"
+
+                    # ищем телефон внутри блока
+                    m_phone = re.search(r'(\+48\s?\d{3}\s?\d{3}\s?\d{3})', seller_text)
+                    seller_phone = " ".join(m_phone.groups()) if m_phone else None
+
+                    # email — берём точно
+                    m_email = re.search(r'([\w\.-]+@allegromail\.pl)', seller_text)
+                    seller_email = m_email.group(1) if m_email else None
+
+                    sellers.append({
+                        "seller_id": seller_id,
+                        # "seller_link": seller_link,
+                        "seller_phone": seller_phone,
+                        "seller_email": seller_email
+                    })
 
         out["sellers"] = sellers
         return out
@@ -350,19 +366,26 @@ class DeliveryBlockParser:
         m_id = re.match(r'([^,]+)', t)
         delivery_id = m_id.group(1).strip() if m_id else None
 
-        # Адрес = первая последовательность "что-то + число"
-        m_addr = re.search(r',\s*([^,]*\d+)', t)
+        # Улица + номер + необязательная часть "/ budowa"
+        m_addr = re.search(
+            r'([A-ZĄĆĘŁŃÓŚŹŻa-ząćęłńóśźż \.-]+?\d+[A-Za-z]?(?:\s*/\s*[A-Za-z0-9 ]+)?)',
+            t
+        )
+
         delivery_address = m_addr.group(1).strip() if m_addr else None
+
 
         # Дата (если есть)
         m_date = re.search(r'Przewidywany czas dostawy\s*(.+)', t)
         delivery_date = m_date.group(1).strip() if m_date else None
 
-        return {
+        delivery_data = {
             "delivery_id": delivery_id,
             "delivery_address": delivery_address,
             "delivery_date": delivery_date
         }
+
+        return delivery_data
 
 
 class OfferAllegroPayBusinessBlockParser:
