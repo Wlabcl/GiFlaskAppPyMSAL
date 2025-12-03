@@ -1,3 +1,5 @@
+from dataclasses import asdict
+import time
 from app.logs.logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
@@ -55,77 +57,20 @@ allegro_order_info = [
     ("boolean", "has_invoice", "has_invoice", "", "_order_meta"),
 ]
 
-def my_save_html_export_file(html: str) -> None:
-    folder = "exports"
-    os.makedirs(folder, exist_ok=True)  # создаём папку, если её нет
-
-    filename = "page.html"
-    path = os.path.join(folder, filename)
-
-    # Генерация уникального имени
-    if os.path.exists(path):
-        base, ext = os.path.splitext(filename)
-        i = 1
-        while True:
-            new_name = f"{base}_{i}{ext}"
-            new_path = os.path.join(folder, new_name)
-            if not os.path.exists(new_path):
-                path = new_path
-                break
-            i += 1
-
-    # Записываем файл
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-
-    logger.debug(f"{path}")
-
-
-polish_months = {
-        "stycznia": 1,
-        "lutego": 2,
-        "marca": 3,
-        "kwietnia": 4,
-        "maja": 5,
-        "czerwca": 6,
-        "lipca": 7,
-        "sierpnia": 8,
-        "września": 9,
-        "października": 10,
-        "listopada": 11,
-        "grudnia": 12
-    }
-
 def get_invoice_columns(raw_html: str) -> dict:
     soup = BeautifulSoup(raw_html, 'html.parser')
-
     text = " ".join(soup.get_text().split())
     if text:
         test = text.split("z dnia")[1].split("NUMER ZAMÓWIENIA")
-        date = test[0].strip()
-        day, month_str, year = date.split()
-        month = polish_months[month_str]
-        date_obj = datetime.datetime(int(year), month, int(day))
-        iso_date = date_obj.isoformat() + "Z"
         allegro_order_id = test[1].split("SPRAWDŹ SZCZEGÓŁY ZAMÓWIENIA")[0].strip()
-        allegro_order_link = f"https://allegro.pl/moje-allegro/zakupy/kupione/{allegro_order_id}"
     else:
-        return {
-            "allegro_order_id": "allegro_order_id",
-            # "allegro_order_link": "allegro_order_link",
-            # "sale_date": "2020-01-01T00:00:00Z"
-        }
-        
-    return {
-        "allegro_order_id": allegro_order_id,
-        # "allegro_order_link": allegro_order_link,
-        # "sale_date": iso_date
-    }
+        return {"allegro_order_id": "allegro_order_id"}
+    return {"allegro_order_id": allegro_order_id}
 
-def merge_by_order_id(sp_items: list[dict], allegro_orders: list[dict]) -> list[dict]:
+def merge_by_order_id(drive_items: list[dict], list_orders: list[dict]) -> list[dict]:
     # 1. Создаём быстрый lookup по allegro_order_id
     allegro_map = {}
-    for order in allegro_orders:
+    for order in list_orders:
         for payment in order.get("payments", []):
             oid = payment.get("allegro_order_id")
             if oid:
@@ -133,7 +78,7 @@ def merge_by_order_id(sp_items: list[dict], allegro_orders: list[dict]) -> list[
 
     # 2. Пройти SP items и искать совпадения
     result = []
-    for item in sp_items:
+    for item in drive_items:
         oid = item["fields"].get("allegro_order_id")
         if oid and oid in allegro_map:
             merged = {}
@@ -155,16 +100,22 @@ class AdminClientService:
         self.client.set_resource("sites")
 
     def run(self):
+        data = self.upload_allegro_drive_invoice()
+        return data
         user = "v.pivavarchyk@sblgroup.pl"
         start_year = 2025
         end_year = 2025
         f_sender = "powiadomienia@allegro.pl"
         order_subject_startswith = "Kupiłeś i zapłaciłeś"
 
+        site_id = "sblgroupspzoo.sharepoint.com,a0018a3d-66d5-4dd6-aab1-d80c08f21c96,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+        list_id = "bf660337-d069-416f-ab2a-ba27b23c705f"
+
+        new_o = []
         for year in range(start_year, end_year + 1):
             for month in range(1, 13):
-                if not month == 12:
-                    continue
+                # if not month == 12:
+                #     continue
 
                 order_messages_list = self.client.get_messages_with_body(
                     user_id=user,
@@ -178,20 +129,17 @@ class AdminClientService:
                 logger.debug(f"Messages count: {len(order_messages_list)}")
                 logger.debug(f"-----------------")
                 
-                # order_report = self.run_build_allegro_order_report(order_messages_list)
                 report_builder = ReportBuilder()
+                allegro_orders = report_builder.build_from_messages(order_messages_list)
 
-                # передаем список сообщений (Message) из твоей логики
-                allegro_order_items, allegro_orders = report_builder.build_from_messages(order_messages_list)
+                existing_items = self.client.get_list_items(site_id, list_id)
+                existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
+                new_orders = [asdict(o) for o in allegro_orders if o.allegro_order_id not in existing_ids]
 
-                # allegro_order_items — список OrderItemData
-                # allegro_orders — список OrderData
-                # for order in allegro_orders:
-                #     print(order)
-                # for item in allegro_order_items:
-                #     print(item)
+                resp = self.client.add_list_items(site_id, list_id, new_orders)
+                new_o.extend(resp)
 
-        return {"allegro_order_items": allegro_order_items, "allegro_orders": allegro_orders}
+        return {"count": len(new_o), "uploads": new_o}
 
     def update_list_items_with_invoice_link(self):
 
@@ -280,88 +228,24 @@ class AdminClientService:
                     continue
                 
                 invoices = self.run_upload_allegro_invoice_report(order_messages_list)
-
-                
+                logger.debug(f"{year}-{month}")
+                logger.debug(f"Messages count: {len(order_messages_list)}")
+                logger.debug(f"Invoices count: {len(invoices)}")
+                logger.debug(f"-----------------")
                 data.append(invoices)
 
         return {"count": len(data), "resp": data}
 
-    def upload_allegro_list_order(self):
-        user = "v.pivavarchyk@sblgroup.pl"
-        start_year = 2025
-        end_year = 2025
-        f_sender = "powiadomienia@allegro.pl"
-        order_subject_startswith = "Kupiłeś i zapłaciłeś"
-
-        site_id = self.client.find_site_by_name("faktury").get("id")
-        list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
-
-        data = []
-        ord = 0
-        for year in range(start_year, end_year + 1):
-            for month in range(1, 13):
-
-                order_messages_list = self.client.get_messages_with_body(
-                    user_id=user,
-                    year=year,
-                    month=month,
-                    sender=f_sender,
-                    subject_startswith=order_subject_startswith
-                )
-
-                if order_messages_list == []:
-                    logger.debug(f"{year}-{month}")
-                    logger.debug(f"Messages count: {len(order_messages_list)}")
-                    logger.debug(f"-----------------")
-                    continue
-                
-                order_report = self.run_build_allegro_order_report(order_messages_list)
-                orders = order_report.get("order_data")
-                                
-                if orders == []:
-                    logger.debug(f"{year}-{month}")
-                    logger.debug(f"Messages count: {len(order_messages_list)}")
-                    logger.debug(f"loaded orders count: {len(orders)}")
-                    logger.debug(f"-----------------")
-                    continue
-
-
-                # logger.debug(f"{year}-{month}")
-                # logger.debug(f"Messages count: {len(order_messages_list)}")
-                # logger.debug(f"loaded orders count: {len(orders)}")
-                # logger.debug(f"-----------------")
-                ord += len(orders)
-
-                # for order in orders:
-                    # logger.debug(f"order: {order}")
-                    # logger.debug(f"order: {order.get("allegro_order_id")}|{order.get("payment_summ")}|{order.get("payment_term")}|{order.get("project_name")}|{order.get("has_invoice")}")
-                    # data.append(order)
-
-                existing_items = self.client.get_list_items(site_id, list_id)
-                existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
-                new_orders = [o for o in orders if o.get("allegro_order_id") not in existing_ids]
-
-                resp = self.client.add_list_items(site_id, list_id, new_orders)
-
-                logger.debug(f"{year}-{month}")
-                logger.debug(f"loaded messages count: {len(order_messages_list)}")
-                logger.debug(f"loaded orders count: {len(new_orders)}")
-                logger.debug(f"uploaded orders count:{len(resp)}")
-                
-                [data.append(x.get("id")) for x in resp]
-
-        return {"count": len(data), "count_o": ord, "resp": data}
-
     def run_upload_allegro_invoice_report(self, messages_list: list[Message]) -> list[dict]:
         data = []
 
-        site_id = self.client.find_site_by_name("faktury").get("id")
-        drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
+        site_id = "sblgroupspzoo.sharepoint.com,a0018a3d-66d5-4dd6-aab1-d80c08f21c96,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+        drive_id = "b!PYoBoNVm1k2qsdgMCPIcloyzbcgZCyFIq-747JtKSokHCw-7ODxlTqO-FssT2Ztc"
 
         for msg in messages_list:
             body_content = msg.body.content
             if not body_content:
-                logger.debug(f"no body_content: {msg.message_id}")
+                logger.error(f"no body_content: {msg.message_id}")
             
             # TODO: перенести в AllegroPayBusinessOrderParser
             invoice_columns = get_invoice_columns(body_content)
@@ -372,53 +256,6 @@ class AdminClientService:
                 data.append(upload_resp)
 
         return data
-
-    def run_build_allegro_order_report(self, messages_list: list[Message]):
-        results = []
-
-        for msg in messages_list:
-            body = msg.body.content
-            if not body:
-                logger.error(f"no body_content: {msg.message_id}")
-                continue
-
-            # ---------------- Тип письма ----------------
-            if msg.subject.endswith("Allegro Pay Business"):
-                parsed = AllegroParser.parse_abp(body)
-                logger.debug(f"[ABP] parse result: {parsed}")
-            else:
-                parsed = AllegroParser.parse_other(body)
-                logger.debug(f"[OTH] parse result: {parsed}")
-
-            # ---------------- Проверка на ошибки ----------------
-            if parsed.get("error"):
-                logger.error(
-                    f"Parse error for message {msg.message_id}: "
-                    f"type={parsed.get('error_type')} "
-                    f"expected={parsed.get('expected')} "
-                    f"got={parsed.get('got')}"
-                )
-                # можно продолжить, можно накопить ошибки
-                continue
-
-            # ---------------- Нормальная обработка ----------------
-            sale = parsed["sale"]
-            items = parsed["order_items"]
-            payment = parsed["payment"]
-            order = parsed.get("order")      # может быть None
-            recipient = parsed["recipient"]
-
-            results.append({
-                "message_id": msg.message_id,
-                "sale": sale,
-                "order_items": items,
-                "payment": payment,
-                "order": order,
-                "recipient": recipient
-            })
-
-        return results
-
 
 
 

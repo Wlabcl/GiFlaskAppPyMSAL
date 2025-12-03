@@ -23,6 +23,7 @@ class OrderData:
     sale_month: Optional[str] = None
 
     payment_method: Optional[float] = None
+    number_month: Optional[float] = None
     payment_summ: Optional[float] = None
     payment_term: Optional[str] = None
     allegro_payment_id: Optional[str] = None
@@ -33,8 +34,8 @@ class OrderData:
     project_name: Optional[str] = None
     worker_phone: Optional[str] = None
 
-    seller_id: Optional[str] = None
-    seller_count: Optional[str] = None
+    # seller_id: Optional[str] = None
+    # seller_count: Optional[str] = None
 
     has_invoice: bool = False
 

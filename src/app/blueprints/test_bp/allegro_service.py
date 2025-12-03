@@ -194,7 +194,7 @@ class SaleBlockParser:
         month_nom = SaleBlockParser.PL_MONTH_NOMINATIVE.get(month_pl.lower())
         iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
 
-        return {"sale_date": iso, "sale_month": month_nom.capitalize()}
+        return {"sale_date": iso, "sale_month": month_nom.capitalize(), "number_month": month}
 
 
 class PaymentBlockParser:
@@ -512,9 +512,9 @@ class AllegroParser:
             return check
 
         block1, block2, block3, block4, block5 = check["parsed"]
-        for block in check["parsed"]:
-            logger.debug(block)
-        logger.debug("---")
+        # for block in check["parsed"]:
+        #     logger.debug(block)
+        # logger.debug("---")
         
         return {
             "error": False,
@@ -560,7 +560,7 @@ class ReportBuilder:
         self.allegro_order_items = []
         self.allegro_orders = []
 
-    def build_from_messages(self, messages_list: List[Message]) -> Tuple[List[OrderItemData], List[OrderData]]:
+    def build_from_messages(self, messages_list: List[Message]) -> List[OrderData]:
         for msg in messages_list:
             body_content = msg.body.content
             if not body_content:
@@ -572,6 +572,7 @@ class ReportBuilder:
                 order_data_dict = AllegroParser.parse_abp(body_content)
                 # logger.debug(f"ABP parsed: {order_data_dict}")
             else:
+                continue
                 order_data_dict = AllegroParser.parse_other(body_content)
                 # logger.debug(f"Other parsed: {order_data_dict}")
 
@@ -585,36 +586,31 @@ class ReportBuilder:
                 # можно продолжить, можно накопить ошибки
                 continue
 
-            continue
             # Формируем OrderData
             recipient = order_data_dict.get("recipient", {})
             payment = order_data_dict.get("payment", {})
             sale = order_data_dict.get("sale", {})
+            order = order_data_dict.get("order", {})
 
             order_info = OrderData(
                 message_id=msg.message_id,
                 sale_date=sale.get("sale_date"),
                 sale_month=sale.get("sale_month"),
                 payment_method=payment.get("payment_method"),
+                number_month=sale.get("number_month"),
                 payment_summ=payment.get("payment_summ"),
                 payment_term=payment.get("payment_term"),
                 allegro_payment_id=payment.get("allegro_payment_id"),
+                allegro_order_id=order.get("allegro_order_id"),
                 worker=recipient.get("worker"),
                 project_address=recipient.get("project_address"),
                 project_name=recipient.get("project_name"),
                 worker_phone=recipient.get("worker_phone"),
-                seller_id=recipient.get("sellers").get("seller_id"),
-                seller_count=len(recipient.get("sellers", [])) if "sellers" in recipient else 1,
-                has_invoice=bool(not order_data_dict.get("order"))
+                # seller_id=recipient.get("sellers").get("seller_id"),
+                # seller_count=len(recipient.get("sellers", [])) if "sellers" in recipient else 1,
+                has_invoice=False
             )
-
             self.allegro_orders.append(order_info)
 
-            # Формируем список OrderItemData
-            items: List[OrderItemData] = order_data_dict.get("order_items", [])
-            for item in items:
-                item.allegro_order_id = order_info.allegro_payment_id  # Привязка к платежу/заказу
-            self.allegro_order_items.extend(items)
-
-        return self.allegro_order_items, self.allegro_orders
+        return self.allegro_orders
 
