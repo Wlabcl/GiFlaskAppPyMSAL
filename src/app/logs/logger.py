@@ -1,18 +1,31 @@
 # app/logs/logger.py
 import logging
+from logging.handlers import TimedRotatingFileHandler
 from datetime import datetime
 from pathlib import Path
 from functools import wraps
 
 # Путь к файлу логов — относительно проекта
-log_path = Path(__file__).resolve().parent / "test_graph.log"
+# log_path = Path(__file__).resolve().parent / "test_graph.log"
+
+BASE_LOG_DIR = Path(r"C:\Users\vlabc\OneDrive\Документы\vs_code_log\GiFlaskAppPyMSAL_logs")
+BASE_LOG_DIR.mkdir(parents=True, exist_ok=True)
+
+log_path = BASE_LOG_DIR / "GraphApp"
 
 logger = logging.getLogger("GraphLogger")
 logger.setLevel(logging.DEBUG)
 
-# Проверяем, чтобы хендлер не добавлялся повторно
-if not logger.hasHandlers():
-    handler = logging.FileHandler(log_path, encoding="utf-8")
+if not logger.handlers:
+    handler = TimedRotatingFileHandler(
+        filename=log_path,
+        when="midnight",
+        interval=1,
+        backupCount=0,
+        encoding="utf-8",
+        utc=False
+    )
+    handler.suffix = "%Y-%m-%d.log"  # имя итогового файла
     handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
     logger.addHandler(handler)
 
