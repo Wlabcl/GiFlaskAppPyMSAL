@@ -1,6 +1,6 @@
 from flask import jsonify, request, Response
 from typing import Optional, Tuple, Any
-from app.logs.logger import log_methods, logger
+from logger.logger import log_methods, logger
 
 
 class BaseRoute:

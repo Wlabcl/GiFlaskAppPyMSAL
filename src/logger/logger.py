@@ -1,4 +1,5 @@
 # app/logs/logger.py
+import os
 import logging
 from datetime import datetime
 from pathlib import Path
@@ -7,7 +8,13 @@ from functools import wraps
 # Путь к файлу логов — относительно проекта
 date_now = datetime.now()
 date_shtamp = str(date_now.date())
-log_path = Path(__file__).resolve().parent / f"test_graph_{date_shtamp}.log"
+
+folder = "logs"
+os.makedirs(folder, exist_ok=True)  # создаём папку, если её нет
+filename = f"test_graph_{date_shtamp}.log"
+log_path = os.path.join(folder, filename)
+
+# log_path = Path(__file__).resolve().parent / f"test_graph_{date_shtamp}.log"
 
 logger = logging.getLogger("GraphLogger")
 logger.setLevel(logging.DEBUG)

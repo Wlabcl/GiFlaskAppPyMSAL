@@ -1,9 +1,9 @@
 from dataclasses import asdict
 import time
-from app.logs.logger import log_methods, logger
+from logger.logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
-from .allegro_service import AllegroParser, ReportBuilder
+from .allegro_service import AllegroReportBuilder
 
 import os
 import datetime
@@ -67,41 +67,16 @@ def get_invoice_columns(raw_html: str) -> dict:
         return {"allegro_order_id": "allegro_order_id"}
     return {"allegro_order_id": allegro_order_id}
 
-def merge_by_order_id(drive_items: list[dict], list_orders: list[dict]) -> list[dict]:
-    # 1. Создаём быстрый lookup по allegro_order_id
-    allegro_map = {}
-    for order in list_orders:
-        for payment in order.get("payments", []):
-            oid = payment.get("allegro_order_id")
-            if oid:
-                allegro_map[oid] = payment  # сразу сохраняем только payment
-
-    # 2. Пройти SP items и искать совпадения
-    result = []
-    for item in drive_items:
-        oid = item["fields"].get("allegro_order_id")
-        if oid and oid in allegro_map:
-            merged = {}
-            merged.update(item["fields"])      # добавляем данные из SP
-            merged.update(allegro_map[oid])    # добавляем данные из Allegro
-            result.append(merged)
-
-    return result
-
 
 @log_methods
 class AdminClientService:
     def __init__(self, process_client: AdminClientSPO):
-        """
-        Args:
-            process_client (AdminClientSPO): клиент Graph API, инициализированный через GraphAuth.
-        """
         self.client = process_client
         self.client.set_resource("sites")
 
     def run(self):
-        data = self.upload_allegro_drive_invoice()
-        return data
+        # data = self.upload_allegro_drive_invoice()
+        # return data
         user = "v.pivavarchyk@sblgroup.pl"
         start_year = 2025
         end_year = 2025
@@ -114,8 +89,8 @@ class AdminClientService:
         new_o = []
         for year in range(start_year, end_year + 1):
             for month in range(1, 13):
-                # if not month == 12:
-                #     continue
+                if not month == 12:
+                    continue
 
                 order_messages_list = self.client.get_messages_with_body(
                     user_id=user,
@@ -129,78 +104,17 @@ class AdminClientService:
                 logger.debug(f"Messages count: {len(order_messages_list)}")
                 logger.debug(f"-----------------")
                 
-                report_builder = ReportBuilder()
+                report_builder = AllegroReportBuilder()
                 allegro_orders = report_builder.build_from_messages(order_messages_list)
 
-                existing_items = self.client.get_list_items(site_id, list_id)
-                existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
-                new_orders = [asdict(o) for o in allegro_orders if o.allegro_order_id not in existing_ids]
+                # existing_items = self.client.get_list_items(site_id, list_id)
+                # existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
+                # new_orders = [asdict(o) for o in allegro_orders if o.allegro_order_id not in existing_ids]
 
-                resp = self.client.add_list_items(site_id, list_id, new_orders)
-                new_o.extend(resp)
+                # resp = self.client.add_list_items(site_id, list_id, new_orders)
+                new_o.extend(asdict(allegro_orders))
 
         return {"count": len(new_o), "uploads": new_o}
-
-    def update_list_items_with_invoice_link(self):
-
-        site_id = self.client.find_site_by_name("faktury").get("id")
-        list_id = self.client.find_list_by_name(site_id, "allegro_orders").get("id")
-        drive_id = self.client.find_drive_by_name(site_id, "AllegroFaktury").get("id")
-
-
-        # 1. Получаем все элементы списка
-        list_items = self.client.get_list_items(site_id, list_id)
-
-        # 2. Получаем все файлы из библиотеки с webUrl
-        library_files = self.client.get_drive_items_with_metadata(drive_id)
-
-        file_map = {}
-        for f in library_files:
-            list_item = f.get("listItem")
-            if not list_item:
-                continue
-            fields = list_item.get("fields", {})
-            order_id = fields.get("allegro_order_id")
-            web_url = list_item.get("webUrl")  # webUrl элемента библиотеки
-            if order_id and web_url:
-                file_map[order_id.lower()] = web_url
-
-        updates = []
-        for item in list_items:
-            order_id = item["fields"].get("allegro_order_id")
-            if order_id and order_id.lower() in file_map:
-                updates.append({
-                    "id": item["id"],
-                    "fields": {
-                        "has_invoice": True,
-                        "invoice_link": file_map[order_id.lower()]
-                    }
-                })
-
-
-        # 5. Отправка батч-запросов по 20 элементов
-        BATCH_SIZE = 20
-        for i in range(0, len(updates), BATCH_SIZE):
-            batch_items = updates[i:i + BATCH_SIZE]
-            batch_requests = []
-            for u in batch_items:
-                batch_requests.append({
-                    "id": str(u["id"]),
-                    "method": "PATCH",
-                    "url": f"/sites/{site_id}/lists/{list_id}/items/{u['id']}/fields",
-                    "body": u["fields"],
-                    "headers": {"Content-Type": "application/json"}
-                })
-            
-            logger.info(f"Updating batch {i//BATCH_SIZE + 1}, {len(batch_items)} items")
-            self.client.post("/$batch", json={"requests": batch_requests})
-
-        logger.debug(f"list_items: {len(list_items)}")
-        logger.debug(f"list_item: {list_items[0]}")
-        logger.debug(f"library_files: {len(library_files)}")
-        logger.debug(f"library_file: {library_files[0]}")
-        logger.debug(f"updates: {len(updates)}")
-        logger.info(f"Updated {len(updates)} items with invoice links.")
 
     def upload_allegro_drive_invoice(self):
         user = "v.pivavarchyk@sblgroup.pl"

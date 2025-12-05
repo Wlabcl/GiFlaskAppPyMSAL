@@ -1,7 +1,7 @@
 import time
 import requests
 
-from app.logs.logger import log_methods, logger
+from logger.logger import log_methods, logger
 from ._base_client import GraphBaseClient
 
 

@@ -1,5 +1,5 @@
 from msal import ConfidentialClientApplication
-from app.logs.logger import logger
+from logger.logger import logger
 
 
 class GraphAuth:
