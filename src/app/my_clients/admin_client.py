@@ -13,7 +13,7 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-@log_methods
+# @log_methods
 class AdminClientSPO(GraphBaseClient):
     def __init__(self, auth, base_url):
         super().__init__(auth, base_url)

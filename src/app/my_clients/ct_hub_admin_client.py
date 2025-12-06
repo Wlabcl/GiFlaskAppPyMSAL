@@ -14,15 +14,32 @@ class CTHubAdminClient(GraphBaseClient):
         super().__init__(auth, base_url)
         self._resource = "sites"
         self.content_type_hub_site_id = "sblgroupspzoo.sharepoint.com,63f51c69-cacf-4e02-95c1-f3def670b616,d5cf2ba7-232f-4168-9de1-52c7690e381a"
-        self.base_content_type_item = {"name": "myItem", "id": "0x01002D974AEE30727742AE4A673E13ED16E1"}
+        self.term_store_id = "42e8a674-fb39-41e5-8c40-1cc21734cf76"
+        
+        self.base_list_content_type_item = {
+            "name": "myItem",
+            "id": "0x01002D974AEE30727742AE4A673E13ED16E1"
+        }
+        self.base_drive_content_type_document_set = {
+            "name": "Document Set",
+            "id": "0x0120D520"
+        }
+
+        self.term_group_company = {
+            "createdDateTime": "2025-12-04T08:49:31.267Z",
+            "description": "",
+            "displayName": "Kontrahenci",
+            "id": "1108f15a-88a2-481b-91bc-a68e32f60ed0",
+            "scope": "global"  #  microsoft.graph.termStore.groupScope: global | system | siteCollection
+        }
 
     def resource(self):
         if not self._resource:
             raise ValueError("Resource not set. Use set_resource('sites').")
         return self._resource
-
-# --------------------------------------------------------------------------
-    def get_site_column_by_name(self, internal_name: str) -> dict:
+# ========
+    # ---- PRIVATE CHECK METHODS FOR COLUMNS AND CONTENT TYPE
+    def _get_site_column_by_name(self, internal_name: str) -> dict:
         internal_name = internal_name.strip().lower()
         columns = self.get_all(f"/{self.resource()}/{self.content_type_hub_site_id}/columns")
         for col in columns:
@@ -31,7 +48,7 @@ class CTHubAdminClient(GraphBaseClient):
                 return col
         return {}
 
-    def get_site_content_type_by_name(self, internal_name: str) -> dict:
+    def _get_site_content_type_by_name(self, internal_name: str) -> dict:
         internal_name = internal_name.strip().lower()
         content_types = self.get_all(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes")
         for ct in content_types:
@@ -40,18 +57,20 @@ class CTHubAdminClient(GraphBaseClient):
                 return ct
         return {}
 
-    def get_content_type_column(self, content_type_id: str, column_id: str) -> requests.Response:
+    def _get_content_type_column(self, content_type_id: str, column_id: str) -> requests.Response:
         return self.get(f"/{self.resource()}/{self.content_type_hub_site_id}/contentTypes/{content_type_id}/columns/{column_id}")
 
-# --------------------------------
-    def create_site_content_type_by_base_item(self, internal_name: str, description: str, content_type_group: str, base: dict) -> dict:
-        existing = self.get_site_content_type_by_name(internal_name)
+    # ---- MAIN METHODS FOR DEEPLY ON SITE COLUMNS AND CONTENT TYPE
+    def create_site_content_type(self, internal_name: str, description: str, content_type_group: str, base: dict) -> dict:
+        
+        existing = self._get_site_content_type_by_name(internal_name)
+        
         if existing:
-            logger.debug(f"Контент уже существует: {internal_name} (ID: {existing.get('id')})")
+            logger.debug(f"[{existing.get('id')}]_[{internal_name}] The content tupe already exists. Description: {existing.get("description")}")
             return existing
 
         if not base:
-            base = self.base_content_type_item
+            base = self.base_list_content_type_item
 
         payload = {
             "name": internal_name,
@@ -73,7 +92,7 @@ class CTHubAdminClient(GraphBaseClient):
         return {}
 
     def add_site_column_to_content_type(self, column_id: str, content_type_id: str):
-        existing = self.get_content_type_column(content_type_id, column_id)
+        existing = self._get_content_type_column(content_type_id, column_id)
         if existing.status_code == 200:
             logger.debug(f"Столбец уже добавлен")
             return existing.json()
@@ -94,64 +113,7 @@ class CTHubAdminClient(GraphBaseClient):
             logger.debug(f"Статус пубоикации: {resp.status_code}")
             return resp.status_code
 
-# --------------------------------------------------------------------------
-    def create_site_column(self, column: tuple) -> dict:
-        """
-        Создаёт site column на сайте SharePoint.
-
-        Формат tuple:
-        (fieldType, internalName, displayName, description, column_group, extra)
-
-        extra:
-            - text/multiline_text: {"allowMultipleLines": bool, "linesForEditing": int, "textType": "plain|richText", "maxLength": int}
-            - number: {"decimalPlaces": str, "displayAs": "number|percentage", "minimum": float, "maximum": float}
-            - dateTime: {"displayAs": "default|friendly|standard", "format": "dateOnly|dateTime"}
-            - choice: {"choices": [...], "displayAs": "checkBoxes|dropDownMenu|radioButtons", "allowTextEntry": bool, "default": "..."}
-            - calculated: {"formula": str, "outputType": "boolean|currency|dateTime|number|text", "format": "dateOnly|dateTime"}
-            - lookup: {"listId": str, "columnName": str, "allowMultipleValues": bool, "allowUnlimitedLength": bool}
-            - personOrGroup: {"allowMultipleSelection": bool, "chooseFromType": "peopleOnly|peopleAndGroups"}
-            - currency: {"locale": str}
-            - boolean, term, thumbnail: extra=None
-        """
-
-        type_map = {
-            "text": self._create_text,
-            "multiline_text": self._create_multiline_text,
-            "number": self._create_number,
-            "boolean": self._create_boolean,
-            "dateTime": self._create_datetime,
-            "choice": self._create_choice,
-            "calculated": self._create_calculated,
-            "lookup": self._create_lookup,
-            "personOrGroup": self._create_person_or_group,
-            "currency": self._create_currency,
-            "term": self._create_term,
-            "thumbnail": self._create_thumbnail
-        }
-
-        ftype, internal, display, desc, column_group, extra = column
-
-        existing = self.get_site_column_by_name(internal)
-        if existing:
-            logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
-            return existing
-
-        creator = type_map.get(ftype)
-        if not creator:
-            raise ValueError(f"Unsupported field type: {ftype}")
-
-        try:
-            column: dict = creator(display, internal, desc, column_group, extra)
-            logger.debug(f"Создан столбец {internal} - {ftype} (ID: {column.get('id')})")
-        except requests.HTTPError as e:
-            logger.error(f"Не удалось создать столбец {internal} - {ftype}: {str(e)}")
-            logger.error(f"Столбец: {display}, {internal}, {desc}, {column_group}, {extra}")
-        except Exception as e:
-            logger.exception(f"Ошибка при создании столбца {internal} - {ftype}: {str(e)}")
-
-        return column
-
-    # ---- PRIVATE METHODS FOR EACH TYPE ----
+    # ---- PRIVATE BUILD METHODS FOR EACH TYPE SITE COLUMNS
     def _create_text(self, display, internal, desc, group, extra=None) -> dict:
         payload = {
             "displayName": display,
@@ -314,10 +276,72 @@ class CTHubAdminClient(GraphBaseClient):
         }
         return self._post_column(payload)
 
-    # ---- Helper method ----
+    # ---- HELPER POST SITE COLUMNS METHOD
     def _post_column(self, payload) -> dict:
         endpoint = f"/{self.resource()}/{self.content_type_hub_site_id}/columns"
         resp = self.post(endpoint, json=payload)
         if resp.ok:
             time.sleep(0.8)
             return resp.json()
+
+    # ---- MAIN POST METHOD SITE COLUMNS
+    def create_site_column(self, column: tuple) -> dict:
+        """
+        Создаёт site column на сайте SharePoint.
+
+        Формат tuple:
+        (fieldType, internalName, displayName, description, column_group, extra)
+
+        extra:
+            - text/multiline_text: {"allowMultipleLines": bool, "linesForEditing": int, "textType": "plain|richText", "maxLength": int}
+            - number: {"decimalPlaces": str, "displayAs": "number|percentage", "minimum": float, "maximum": float}
+            - dateTime: {"displayAs": "default|friendly|standard", "format": "dateOnly|dateTime"}
+            - choice: {"choices": [...], "displayAs": "checkBoxes|dropDownMenu|radioButtons", "allowTextEntry": bool, "default": "..."}
+            - calculated: {"formula": str, "outputType": "boolean|currency|dateTime|number|text", "format": "dateOnly|dateTime"}
+            - lookup: {"listId": str, "columnName": str, "allowMultipleValues": bool, "allowUnlimitedLength": bool}
+            - personOrGroup: {"allowMultipleSelection": bool, "chooseFromType": "peopleOnly|peopleAndGroups"}
+            - currency: {"locale": str}
+            - boolean, term, thumbnail: extra=None
+        """
+
+        type_map = {
+            "text": self._create_text,
+            "multiline_text": self._create_multiline_text,
+            "number": self._create_number,
+            "boolean": self._create_boolean,
+            "dateTime": self._create_datetime,
+            "choice": self._create_choice,
+            "calculated": self._create_calculated,
+            "lookup": self._create_lookup,
+            "personOrGroup": self._create_person_or_group,
+            "currency": self._create_currency,
+            "term": self._create_term,
+            "thumbnail": self._create_thumbnail
+        }
+
+        ftype, internal, display, desc, column_group, extra = column
+
+        existing = self._get_site_column_by_name(internal)
+        if existing:
+            logger.debug(f"Столбец уже существует: {internal} (ID: {existing.get('id')})")
+            return existing
+
+        creator = type_map.get(ftype)
+        if not creator:
+            raise ValueError(f"Unsupported field type: {ftype}")
+
+        try:
+            column: dict = creator(display, internal, desc, column_group, extra)
+            logger.debug(f"Создан столбец {internal} - {ftype} (ID: {column.get('id')})")
+        except requests.HTTPError as e:
+            logger.error(f"Не удалось создать столбец {internal} - {ftype}: {str(e)}")
+            logger.error(f"Столбец: {display}, {internal}, {desc}, {column_group}, {extra}")
+        except Exception as e:
+            logger.exception(f"Ошибка при создании столбца {internal} - {ftype}: {str(e)}")
+
+        return column
+
+# ========
+    # ---- Taxonomy
+    def get_term_repository(self):
+        return self.get(f"/sites/{self.content_type_hub_site_id}/termStore")

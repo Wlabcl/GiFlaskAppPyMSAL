@@ -1,20 +1,19 @@
-from typing import List, Optional
-from html import unescape
 import re
-import os
+from typing import Dict, List, Optional
+from html import unescape
 from dataclasses import dataclass
-from logger.logger import logger
+from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
 from app.models import OrderData, OrderItemData, Message
+from logger.logger import logger
 
-
-
+# {"text_block": str, "orders_id": {int: str}}
 class HtmlCleaner:
 
     @staticmethod
-    def _extract_clean_text(html: str) -> str:
+    def _decode_and_normalization_html(html: str) -> BeautifulSoup:
         # 1) Декодируем HTML-сущности заранее
         html = unescape(html.replace("\\/", "/"))
 
@@ -29,12 +28,36 @@ class HtmlCleaner:
             .replace("\u00d7", "x")    # × → x (иначе регулярки ломаются)
         )
 
-        soup = BeautifulSoup(html, 'html.parser')
+        result = BeautifulSoup(html, 'html.parser')
+        
+        return result
 
-        # 3) Получаем текст с сохранением логической структуры
+    @staticmethod
+    def _extract_orders_id_from_link(soup: BeautifulSoup) -> Dict[int, str]:
+        result: Dict = {}
+
+        orders_link = [link.attrs.get("href") for link in soup.find_all("a") if link.text.strip() == "Przejdź do Szczegółów zakupu"]
+
+        for i, link in enumerate(orders_link):
+            parsed = urlparse(link)
+            parts = parsed.path.strip("/").split("/")
+            try:
+                idx = parts.index("kupione")
+                order_id = parts[idx + 1]
+            except (ValueError, IndexError) as e:
+                logger.error(f"Incorect link path: {e}, link: {link}")
+                continue
+
+            result[i] = order_id
+
+        return result
+
+    @staticmethod
+    def _extract_clean_text(soup: BeautifulSoup) -> str:
+        # 1) Получаем текст с сохранением логической структуры
         text = soup.get_text(separator=" ")
 
-        # 4) Финальная нормализация: убираем дубликаты переносов, но НЕ склеиваем строки
+        # 2) Финальная нормализация: убираем дубликаты переносов, но НЕ склеиваем строки
         text = re.sub(r'\s+', ' ', text)
         text = re.sub(r'(\d+),\s+(\d{1,2})', r'\1,\2', text)
         text = text.strip()
@@ -42,8 +65,8 @@ class HtmlCleaner:
         return text
 
     @staticmethod
-    def _extract_main_block(text: str) -> str:
-        start_marker = "z dnia"
+    def _extract_main_text_block(text: str) -> str:
+        start_marker = " od "
         end_marker = "Pozdrawiamy Allegro"
         exclude_text = "Powyżej znajdują się dane adresowe więcej niż 1 sprzedającego. Zadbaj o dane innych i nie przekazuj dalej tej wiadomości."
 
@@ -54,21 +77,27 @@ class HtmlCleaner:
             return ""  # если маркеры не найдены или в неправильном порядке
 
         # +len(start_marker) чтобы не включать сам маркер в начало
-        main_block = text[start_idx + len(start_marker):end_idx].strip()
+        main_block = text[start_idx:end_idx].strip() # [start_idx:end_idx]
         main_block = main_block.replace(exclude_text, "").strip()
-
         return main_block
     
     @staticmethod
-    def run(html):
-        text = HtmlCleaner._extract_clean_text(html)
-        main_block = HtmlCleaner._extract_main_block(text)
-        return main_block
+    def run(html) -> Dict[str, str | Dict[int, str]]:
+        soup = HtmlCleaner._decode_and_normalization_html(html)
+        orders_id = HtmlCleaner._extract_orders_id_from_link(soup)
+        text = HtmlCleaner._extract_clean_text(soup)
+        text_block = HtmlCleaner._extract_main_text_block(text)
+        
+        return {"text_block": text_block, "orders_id": orders_id}
 
-
+# TODO: payment_exclude_text      : "Szczegóły spłaty Allegro Pay Business Co dalej? O zbliżającym się terminie spłaty przypomnimy Ci mailowo co najmniej 5 dni wcześniej. Jak spłacić Allegro Pay Business? Spłać swój zakup bezpiecznie i wygodnie w panelu Allegro Pay Business . Nie pobieramy żadnych opłat za spłaty."
+# TODO: payment_link              : "Spłać zakup"
+# TODO: payment_exclude_text      : "Możesz też zapłacić przelewem tradycyjnym . Pamiętaj, że bank może potrzebować kilku dni na rozliczenie takiego przelewu"
+# TODO: payment_traditional_blank : {"Nazwa banku": str, "Numer konta": str, "Nazwa odbiorcy": str, "Adres odbiorcy" str, "Tytuł przelewu": str, "Kwota przelewu" str}
+# TODO: recipient:invoice_company : {(Dane do faktury)"company_full_name": str, (ul.)"" Floriańska 6 02,03-707 Warszawa NIP: NIP: 1133067771"
+# blocks: list[str]
 class TextBlockSplitter:
-    MARKERS = ["od", "Płatność", "Dane"]
-    MARKERS_ABP = ["od", "Płatność", "Jak", "Dane"]
+    MARKERS = ["Płatność", "Dane odbiorcy przesyłki", "Dane sprzedając"]
     
     @staticmethod
     def _find_next_marker(text: str, marker: str):
@@ -102,7 +131,9 @@ class TextBlockSplitter:
             if m:
                 # m.start() даёт индекс внутри sub, приводим к общему
                 end = start_idx + m.start()
-                blocks.append(text[start_idx:end].strip())
+                block = text[start_idx:end].strip()
+                blocks.append(block)
+                logger.debug(f"[block] {block}")
                 # сдвигаем курсор на начало найденного маркера,
                 # чтобы следующий маркер искался уже после него
                 start_idx = end
@@ -111,7 +142,9 @@ class TextBlockSplitter:
                 break
 
         # добавляем оставшийся кусок текста
-        blocks.append(text[start_idx:].strip())
+        block = text[start_idx:].strip()
+        blocks.append(block)
+        logger.debug(f"[block] {block}")
         return blocks
 
     @staticmethod
@@ -129,56 +162,11 @@ class TextBlockSplitter:
 
         return blocks
 
-# {"sale_date": iso, "sale_month": str, "number_month": str}
-class SaleBlockParser:
-    PL_MONTH_MAP = {
-        "stycznia": "01",
-        "lutego": "02",
-        "marca": "03",
-        "kwietnia": "04",
-        "maja": "05",
-        "czerwca": "06",
-        "lipca": "07",
-        "sierpnia": "08",
-        "września": "09",
-        "października": "10",
-        "listopada": "11",
-        "grudnia": "12"
-    }
-
-    PL_MONTH_NOMINATIVE = {
-        "stycznia": "styczeń",
-        "lutego": "luty",
-        "marca": "marzec",
-        "kwietnia": "kwiecień",
-        "maja": "maj",
-        "czerwca": "czerwiec",
-        "lipca": "lipiec",
-        "sierpnia": "sierpień",
-        "września": "wrzesień",
-        "października": "październik",
-        "listopada": "listopad",
-        "grudnia": "grudzień"
-    }
-
-    @staticmethod
-    def parse(text: str) -> dict:
-        m = re.search(r'(\d{1,2}) (\w+) (\d{4}),\s*(\d{1,2}:\d{2})', text)
-        if not m:
-            return {}
-
-        day, month_pl, year, time = m.groups()
-        month = SaleBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
-        month_nom = SaleBlockParser.PL_MONTH_NOMINATIVE.get(month_pl.lower())
-        iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
-
-        return {"sale_date": iso, "sale_month": month_nom.capitalize(), "number_month": month}
-
-# allegro_order_id
+# List[OrderItemData]
 class OffersParser:
 
     @staticmethod
-    def parse(input_block: str) -> List[OrderItemData]:
+    def parse(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemData]:
         """
         Поддержка:
         • Один продавец
@@ -196,6 +184,7 @@ class OffersParser:
 
         for i, m in enumerate(matches):
             seller_id = m.group(1)
+            allegro_order_id = orders_id[i]
             start = m.end()
 
             if i + 1 < len(matches):
@@ -204,14 +193,14 @@ class OffersParser:
                 end = len(text)
 
             block_text = text[start:end].strip()
-            seller_blocks.append((seller_id, block_text))
+            seller_blocks.append((seller_id, allegro_order_id, block_text))
 
         items: List[OrderItemData] = []
 
         # -------------------------------------------
         # Обработка каждого продавца
         # -------------------------------------------
-        for seller_id, block_text in seller_blocks:
+        for seller_id, allegro_order_id, block_text in seller_blocks:
 
             # 1) Вырезаем блок доставки (он общий для всех товаров под одним продавцом)
             delivery_raw = DeliveryBlockParser.extract_block(block_text)
@@ -248,153 +237,13 @@ class OffersParser:
                     item_quantity=qty,
                     item_price=price_each,
                     seller_id=seller_id,
+                    allegro_order_id=allegro_order_id,
                     **delivery_info
                 )
 
                 items.append(item)
 
         return items
-
-#  {"payment_summ": float, "payment_term": iso, "allegro_payment_id": guid, "payment_method": str}
-class PaymentBlockParser:
-    PL_MONTH_MAP = SaleBlockParser.PL_MONTH_MAP
-
-    @staticmethod
-    def parse(text: str) -> dict:
-        out = {}
-
-        # ------------------ Парсинг суммы ------------------
-        m = re.search(r'(?:Płatność|Całkowita kwota spłaty)\s*([\d\s,.]+)zł', text)
-        if m:
-            out["payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
-
-        # ------------------ Термин сплаты ------------------
-        m = re.search(r'Termin spłaty\s*(\d{1,2}) (\w+) (\d{4})', text)
-        if m:
-            day, month_pl, year = m.groups()
-            mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
-            out["payment_term"] = f"{year}-{mm}-{int(day):02d}T00:00:00Z"
-
-        # ------------------ ID платежа ------------------
-        m = re.search(r'Numer płatności\s*([\w-]+)', text)
-        if m:
-            out["allegro_payment_id"] = m.group(1)
-
-        # ------------------ Метод оплаты ------------------
-        # ищем ключевые слова в тексте
-        if re.search(r'Szczegóły spłaty Allegro Pay Business', text):
-            out["payment_method"] = "Allegro Pay Business"
-        elif m := re.search(r'Metoda płatności\s*([^N]+)Numer płatności', text):
-            out["payment_method"] = m.group(1).strip()
-        else:
-            out["payment_method"] = "Others"
-
-        # logger.debug(f"text: {text}")
-        # logger.debug(f"out: {out}")
-        return out
-
-# {"allegro_order_id": guid}
-class OrderBlockParser:
-    @staticmethod
-    def parse(text: str) -> dict:
-        # \s* — любой пробел, включая отсутствие
-        m = re.search(r'Tytuł przelewu\s*([\w-]+)', text)
-        return {
-            "allegro_order_id": m.group(1).replace("Kwota", ""),
-        } if m else {}
-
-# {"worker": str, "project_address": str, "project_name": str}
-class RecipientBlockParser:
-    INVESTMENTS_SBL = {
-        "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
-        "Arkop": None,
-        "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
-        "Biuro": "Rysia 1a / 102,53-656 Wrocław",
-        "Biuro": "Białowieska, 101,63, 54-234 Wroclaw",
-        "Biuro": "Stodolna 2 / 7,54-104 Wrocław",
-        "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
-        "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
-        "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
-        "Lewante": "Strachowicka 15 / Budowa, 54-512 Wrocław",
-        "Murapol": None,
-        "Sagaris": "Ernesta Maya 11 / budowa, 54-115 Wrocław",
-        "Spravia": None
-    }
-
-    COMPANY_VARIANTS = [
-        "Sp. z.o.o.", "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o."
-    ]
-
-    @staticmethod
-    def parse(text: str) -> dict:
-        out = {}
-
-        # ------------------ Получатель ------------------
-        m = re.search(r'Dane odbiorcy przesyłki\s+([A-Z][a-zA-Z]+ [A-Z][a-zA-Z]+)', text)
-        if m:
-            out["worker"] = m.group(1)
-
-            # Адрес получателя
-            m2 = re.search(rf'{out["worker"]}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
-            if m2:
-                addr = m2.group(1).strip()
-                for c in RecipientBlockParser.COMPANY_VARIANTS:
-                    if addr.startswith(c):
-                        addr = addr[len(c):].strip()
-                        break
-                out["project_address"] = addr
-                for project_name, project_addr in RecipientBlockParser.INVESTMENTS_SBL.items():
-                    if project_addr and project_addr.lower() == addr.lower():
-                        out["project_name"] = project_name
-                        break
-
-        # Телефон получателя
-        m = re.search(r'\+48\s?(\d{3})\s?(\d{3})\s?(\d{3})', text)
-        if m:
-            out["worker_phone"] = " ".join(m.groups())
-
-        # ------------------ Продавцы ------------------
-        sellers = []
-        seller_blocks = re.findall(
-            r'(?:Dane sprzedającego|Dane sprzedających)\s+(.+?)(?=(?:Dane sprzedającego|Dane sprzedających|$))',
-            text,
-            re.DOTALL
-        )
-
-        for block in seller_blocks:
-            block = block.strip()
-            if not block:
-                continue
-
-            # разделяем на отдельных продавцов по email
-            individual_blocks = re.findall(r'(.+?@allegromail\.pl)', block)
-            if individual_blocks:
-                start = 0
-                for email_full in individual_blocks:
-                    # получаем кусок текста до этого email
-                    idx = block.find(email_full, start)
-                    seller_text = block[start:idx + len(email_full)].strip()
-                    start = idx + len(email_full)
-
-                    # seller_id — первое слово блока
-                    seller_id = seller_text.split()[0]
-
-                    # ищем телефон внутри блока
-                    m_phone = re.search(r'(\+48\s?\d{3}\s?\d{3}\s?\d{3})', seller_text)
-                    seller_phone = " ".join(m_phone.groups()) if m_phone else None
-
-                    # email — берём точно
-                    m_email = re.search(r'([\w\.-]+@allegromail\.pl)', seller_text)
-                    seller_email = m_email.group(1) if m_email else None
-
-                    sellers.append({
-                        "seller_id": seller_id,
-                        "seller_phone": seller_phone,
-                        "seller_email": seller_email
-                    })
-
-        # out["sellers"] = sellers
-        return out
 
 # {"delivery_id": str, "delivery_address": str, "delivery_date": str}
 class DeliveryBlockParser:
@@ -442,11 +291,205 @@ class DeliveryBlockParser:
 
         return delivery_data
 
+#  {'payment_summ': float, 'sale_date': iso, 'sale_month': str, 'number_month': int, 'payment_method': str, 'payment_option': int, 'cost_postponement': float, 'total_payment_summ': float, 'payment_term': iso, 'allegro_payment_id': str}
+class PaymentBlockParser:
+    PL_MONTH_MAP = {
+        "stycznia": "01",
+        "lutego": "02",
+        "marca": "03",
+        "kwietnia": "04",
+        "maja": "05",
+        "czerwca": "06",
+        "lipca": "07",
+        "sierpnia": "08",
+        "września": "09",
+        "października": "10",
+        "listopada": "11",
+        "grudnia": "12"
+    }
+
+    PL_MONTH_NOMINATIVE = {
+        "stycznia": "styczeń",
+        "lutego": "luty",
+        "marca": "marzec",
+        "kwietnia": "kwiecień",
+        "maja": "maj",
+        "czerwca": "czerwiec",
+        "lipca": "lipiec",
+        "sierpnia": "sierpień",
+        "września": "wrzesień",
+        "października": "październik",
+        "listopada": "listopad",
+        "grudnia": "grudzień"
+    }
+
+    @staticmethod
+    def parse(text: str) -> dict:
+        out = {}
+
+        # ------------------ Płatność ------------------
+        m = re.search(r'Płatność\s*([\d\s,.]+)zł', text)
+        if m:
+            out["payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
+
+        # ------------------ Data Płatności ------------------
+        m = re.search(r'przekazana\s*(\d{1,2}) (\w+) (\d{4}),\s*(\d{1,2}:\d{2})', text)
+        if m:
+            day, month_pl, year, time = m.groups()
+            month = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
+            month_nom = PaymentBlockParser.PL_MONTH_NOMINATIVE.get(month_pl.lower())
+            iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
+            out["sale_date"] = iso
+            out["sale_month"] = month_nom.capitalize()
+            out["number_month"] = month
+
+        # ------------------ Metoda płatności ------------------
+        # ищем ключевые слова в тексте
+        if re.search(r'Metoda płatności Allegro Pay Business', text):
+            out["payment_method"] = "Allegro Pay Business"
+        elif m := re.search(r'Metoda płatności\s*([^N]+)Numer płatności', text):
+            out["payment_method"] = m.group(1).strip()
+        else:
+            out["payment_method"] = "Others"
+
+        # ------------------ Opcja spłaty ------------------
+        m = re.search(r'Opcja spłaty Płatność\s*([^N]+)dni później', text)
+        if m:
+            out["payment_option"] = int(m.group(1))
+        # ------------------ Koszt odroczenia ------------------
+        m = re.search(r'Koszt odroczenia\s*([\d\s,.]+)zł', text)
+        if m:
+            out["cost_postponement"] = float(m.group(1).replace(" ", "").replace(",", "."))
+        # ------------------ Całkowita kwota spłaty ------------------
+        m = re.search(r'Całkowita kwota spłaty\s*([\d\s,.]+)zł', text)
+        if m:
+            out["total_payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
+        # ------------------ Termin spłaty ------------------
+        m = re.search(r'Termin spłaty\s*(\d{1,2}) (\w+) (\d{4})', text)
+        if m:
+            day, month_pl, year = m.groups()
+            mm = PaymentBlockParser.PL_MONTH_MAP.get(month_pl.lower(), "01")
+            out["payment_term"] = f"{year}-{mm}-{int(day):02d}T00:00:00Z"
+
+        # ------------------ Numer płatności ------------------
+        m = re.search(r'Numer płatności\s*([\w-]+)', text)
+        if m:
+            out["allegro_payment_id"] = m.group(1)
+
+        return out
+
+# {"worker": str, "project_address": str, "project_name": str, "invoice_company": str}
+class RecipientBlockParser:
+    INVESTMENTS_SBL = {
+        "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
+        "Arkop": None,
+        "Atal": "Bieńkowskiego 22 / Budowa, 54-115 Wrocław",
+        "Biuro": "Rysia 1a / 102,53-656 Wrocław",
+        "Biuro": "Białowieska, 101,63, 54-234 Wroclaw",
+        "Biuro": "Stodolna 2 / 7,54-104 Wrocław",
+        "Chemabudowa": "Odolanowska 61 / Budowa, 51-219 Wrocław",
+        "DomConstruction": "Braci Gierymskich 156 / Budowa, 51-640 Wrocław",
+        "EBF": "Wieruszowska 10 / Budowa, 60-166 Poznań",
+        "Lewante": "Strachowicka 15 / Budowa, 54-512 Wrocław",
+        "Murapol": None,
+        "Sagaris": "Ernesta Maya 11 / budowa, 54-115 Wrocław",
+        "Spravia": None
+    }
+
+    COMPANY_VARIANTS = [
+        "Sp. z.o.o.", "SBL Group Sp. z o.o.", "SBL Group Sp. z o.o", "SBL Group", "Sp. z.o.o."
+    ]
+
+    @staticmethod
+    def parse(text: str) -> Dict:
+        out = {}
+
+        # ------------------ Dane odbiorcy przesyłki
+        m = re.search(r'Dane odbiorcy przesyłki\s+([A-Z][a-zA-Z]+ [A-Z][a-zA-Z]+)', text)
+        if m:
+            out["worker"] = m.group(1)
+
+            # Адрес получателя
+            m2 = re.search(rf'{out["worker"]}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
+            if m2:
+                addr = m2.group(1).strip()
+                for c in RecipientBlockParser.COMPANY_VARIANTS:
+                    if addr.startswith(c):
+                        addr = addr[len(c):].strip()
+                        break
+                out["project_address"] = addr
+                for project_name, project_addr in RecipientBlockParser.INVESTMENTS_SBL.items():
+                    if project_addr and project_addr.lower() == addr.lower():
+                        out["project_name"] = project_name
+                        break
+
+        # Телефон получателя
+        m = re.search(r'(\+48)\D?(\d{3})\D?(\d{3})\D?(\d{3})', text)
+        if m:
+            prefix, *nums = m.groups()
+            out["worker_phone"] = prefix + " " + " ".join(nums)
+
+        # ------------------ Dane do faktury
+        m = re.search(r'Dane do faktury\s+(.+)', text)
+        if m:
+            out["invoice_company"] = m.group(1).strip()
+
+        return out
+
+# [{'seller_id': str, 'seller_phone': str, 'seller_email': str}]
+class SellersBlockParser:
+
+    @staticmethod
+    def parse(text: str) -> List[Dict]:
+
+        sellers = []
+        seller_blocks = re.findall(
+            r'(?:Dane sprzedającego|Dane sprzedających)\s+(.+?)(?=(?:Dane sprzedającego|Dane sprzedających|$))',
+            text
+        )
+
+        for block in seller_blocks:
+            block = block.strip()
+            if not block:
+                continue
+
+            # разделяем на отдельных продавцов по email
+            individual_blocks = re.findall(r'(.+?@allegromail\.pl)', block)
+            if individual_blocks:
+                start = 0
+                for email_full in individual_blocks:
+                    # получаем кусок текста до этого email
+                    idx = block.find(email_full, start)
+                    seller_text = block[start:idx + len(email_full)].strip()
+                    start = idx + len(email_full)
+
+                    # seller_id — первое слово блока
+                    seller_id = seller_text.split()[0]
+
+                    # ищем телефон внутри блока
+                    m_phone = re.search(r'(\+48)\D?(\d{3})\D?(\d{3})\D?(\d{3})', seller_text)
+                    if m_phone:
+                        prefix, *nums = m_phone.groups()
+                        seller_phone = prefix + " " + " ".join(nums)
+                    else:
+                        seller_phone = None
+
+                    # email — берём точно
+                    m_email = re.search(r'([\w\.-]+@allegromail\.pl)', seller_text)
+                    seller_email = m_email.group(1) if m_email else None
+
+                    sellers.append({
+                        "seller_id": seller_id,
+                        "seller_phone": seller_phone,
+                        "seller_email": seller_email
+                    })
+
+        return sellers
 
 class AllegroParser:
 
     @staticmethod
-    def _parse_common(clean: str, blocks: list, expected: int, mode: str):
+    def _parse_common(clean: str, blocks: list, expected: int = 4) -> Dict[str, bool | List[str]]:
         """
         Универсальный обработчик:
         - проверяет количество блоков
@@ -455,10 +498,11 @@ class AllegroParser:
         """
 
         if len(blocks) != expected:
-            logger.debug(f"[{mode}] HtmlCleaner output:\n{clean}")
+            logger.debug(f"[HtmlCleaner] {clean}")
             for i, block in enumerate(blocks, 1):
-                logger.debug(f"[{mode}] Block {i}:\n{block}")
+                logger.debug(f"[TextBlockSplitter][Block_{i}] {block}")
 
+            # TODO: Как использовать для доп. обработки
             return {
                 "error": True,
                 "error_type": "wrong_block_count",
@@ -471,53 +515,23 @@ class AllegroParser:
         return {"error": False, "parsed": blocks}
 
     @staticmethod
-    def parse_abp(html: str) -> dict:
+    def parse(html: str) -> Dict:
         clean = HtmlCleaner.run(html)
-        blocks = TextBlockSplitter.split_abp(clean)
+        blocks = TextBlockSplitter.split_other(clean.get("text_block"))
+        check = AllegroParser._parse_common(clean, blocks)
 
-        check = AllegroParser._parse_common(
-            clean, blocks, expected=5, mode="ABP"
-        )
-
-        if check["error"]:
-            return check
-
-        block1, block2, block3, block4, block5 = check["parsed"]
-        
-        return {
-            "error": False,
-            "sale": SaleBlockParser.parse(block1),
-            "order_items": OffersParser.parse(block2),
-            "payment": PaymentBlockParser.parse(block3),
-            "order": OrderBlockParser.parse(block4),
-            "recipient": RecipientBlockParser.parse(block5),
-        }
-
-    @staticmethod
-    def parse_other(html: str) -> dict:
-        clean = HtmlCleaner.run(html)
-        blocks = TextBlockSplitter.split_other(clean)
-
-        check = AllegroParser._parse_common(
-            clean, blocks, expected=4, mode="OTHER"
-        )
-
+        #TODO: нормализовать
         if check["error"]:
             return check
 
         block1, block2, block3, block4 = check["parsed"]
-        for block in check["parsed"]:
-            logger.debug(block)
-            logger.debug("---")
-        logger.debug("===")
 
         return {
             "error": False,
-            "sale": SaleBlockParser.parse(block1),
-            "order_items": OffersParser.parse(block2),
-            "payment": PaymentBlockParser.parse(block3),
-            "order": "",
-            "recipient": RecipientBlockParser.parse(block4),
+            "order_items": OffersParser.parse(block1, clean.get("orders_id")),
+            "payment": PaymentBlockParser.parse(block2),
+            "recipient": RecipientBlockParser.parse(block3),
+            "sellers": SellersBlockParser.parse(block4),
         }
 
 @dataclass
@@ -533,17 +547,15 @@ class AllegroReportBuilder:
         for msg in messages_list:
             body_content = msg.body.content
             if not body_content:
-                logger.error(f"No body content: {msg.message_id}")
+                logger.error(f"[Messages] No body content: {msg.message_id}")
                 continue
 
-            # Парсим сообщение в зависимости от типа
-            if msg.subject.endswith("Allegro Pay Business"):
-                continue
-                order_data_dict = AllegroParser.parse_abp(body_content)
-                # logger.debug(f"ABP parsed: {order_data_dict}")
-            else:
-                order_data_dict = AllegroParser.parse_other(body_content)
-                logger.debug(f"Other parsed: {order_data_dict}")
+            order_data_dict = AllegroParser.parse(body_content)
+
+            logger.debug(f"[OTR]: {order_data_dict.get("order_items")}")
+            logger.debug(f"[OTR]: {order_data_dict.get("payment")}")
+            logger.debug(f"[OTR]: {order_data_dict.get("recipient")}")
+            logger.debug(f"[OTR]: {order_data_dict.get("sellers")}")
 
             if order_data_dict.get("error"):
                 logger.error(
@@ -554,30 +566,21 @@ class AllegroReportBuilder:
                 )
                 # можно продолжить, можно накопить ошибки
                 continue
- 
-            folder = "exports"
-            os.makedirs(folder, exist_ok=True)  # создаём папку, если её нет
-            filename = "page.html"
-            path = os.path.join(folder, filename)
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(body_content)
 
             # Формируем OrderData
             recipient = order_data_dict.get("recipient", {})
             payment = order_data_dict.get("payment", {})
-            sale = order_data_dict.get("sale", {})
-            order = order_data_dict.get("order", {})
 
             order_info = OrderData(
                 message_id=msg.message_id,
-                sale_date=sale.get("sale_date"),
-                sale_month=sale.get("sale_month"),
+                sale_date=payment.get("sale_date"),
+                sale_month=payment.get("sale_month"),
                 payment_method=payment.get("payment_method"),
-                number_month=sale.get("number_month"),
+                number_month=payment.get("number_month"),
                 payment_summ=payment.get("payment_summ"),
-                payment_term=payment.get("payment_term"),
+                payment_term=payment.get("payment_term", payment.get("sale_date")),
                 allegro_payment_id=payment.get("allegro_payment_id"),
-                allegro_order_id=order.get("allegro_order_id"),
+                # allegro_order_id=order.get("allegro_order_id"),
                 worker=recipient.get("worker"),
                 project_address=recipient.get("project_address"),
                 project_name=recipient.get("project_name"),
@@ -587,10 +590,7 @@ class AllegroReportBuilder:
                 has_invoice=False
             )
             self.allegro_orders.append(order_info)
-
-
-
-            break
+            # break
 
         return self.allegro_orders
 

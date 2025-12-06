@@ -100,9 +100,9 @@ class AdminClientService:
                     subject_startswith=order_subject_startswith
                 )
 
-                logger.debug(f"{year}-{month}")
-                logger.debug(f"Messages count: {len(order_messages_list)}")
-                logger.debug(f"-----------------")
+                logger.debug(f"[order xxxxxx] {year}-{month}")
+                logger.debug(f"[orders count] {len(order_messages_list)}")
+                logger.debug(f"[>>>>>>>>>>>>]")
                 
                 report_builder = AllegroReportBuilder()
                 allegro_orders = report_builder.build_from_messages(order_messages_list)
@@ -112,7 +112,8 @@ class AdminClientService:
                 # new_orders = [asdict(o) for o in allegro_orders if o.allegro_order_id not in existing_ids]
 
                 # resp = self.client.add_list_items(site_id, list_id, new_orders)
-                new_o.extend(asdict(allegro_orders))
+                # new_o.extend(resp)
+                new_o = allegro_orders
 
         return {"count": len(new_o), "uploads": new_o}
 
@@ -180,10 +181,10 @@ class CTHubAdminClientService:
         self.client = cth_process_client
 
     def run(self):
-        return self.create_contractors_content_type()
+        return self.client.get(f"/sites/{self.client.content_type_hub_site_id}/termStore/groups/1108f15a-88a2-481b-91bc-a68e32f60ed0").json()
 
     def _run_build_and_publish_content_type(self, ct_name: str, ct_description: str, ct_group: str, ct_parent: dict, columns: list[tuple]) -> str:
-        ct_resp = self.client.create_site_content_type_by_base_item(
+        ct_resp = self.client.create_site_content_type(
             internal_name=ct_name,
             description=ct_description,
             content_type_group=ct_group,
@@ -204,35 +205,41 @@ class CTHubAdminClientService:
 
 
 
-    def create_contractors_content_type(self) -> str:
-        contractors_info_columns = [
-            ("text", "menuCompanyName", "menuCompanyName", "", "_info_contractor", None),
-            ("text", "shortCompanyName", "Skrót nazwy", "", "_info_contractor", None),
-            ("text", "NIP", "NIP", "", "_info_contractor", None),
-            ("text", "REGON", "REGON", "", "_info_contractor", None),
-            ("text", "KRS", "KRS", "", "_info_contractor", None),
-            ("choice", "contractorType", "Typ kontrahenta", "", "_info_contractor", {"choices": ["Klient", "Dostawca", "Podwykonawca", "Inne"], "default": "Inne"}),
-            ("multiline_text", "companyAddress", "Adres firmy", "", "_info_contractor", None),
-            ("text", "companyCity", "Miasto", "", "_info_contractor", None),
-            ("text", "postalCode", "Kod pocztowy", "", "_info_contractor", None),
-            ("text", "companyCountry", "Kraj", "", "_info_contractor", None),
-            ("text", "companyEmail", "Email firmy", "", "_info_contractor", None),
-            ("text", "companyPhone", "Telefon firmy", "", "_info_contractor", None),
-            ("boolean", "companyIsActive", "Aktywny kontrahent", "", "_info_contractor", None),
-            # ("hyperlinkOrPicture", "companyUrl", "Strona WWW", "", "_info_contractor", None),
+    def create_company_content_type(self) -> str:
+        company_info_columns = [
+            # Базовый столбец "myItem" ("text", "Title", "Название", "", "_info_contractor", None),
+            ("text", "company_full_name", "Nazwa Firmy", "", "_info_contractor", None),
+            ("text", "company_short_name", "Skrót Nazwy Firmy", "", "_info_contractor", None),
+            ("text", "company_NIP", "NIP", "", "_info_contractor", None),
+            ("text", "company_REGON", "REGON", "", "_info_contractor", None),
+            ("text", "company_KRS", "KRS", "", "_info_contractor", None),
+            # lookup Список контактов
+            # Дата начала
+            # Тег "Skrót Nazwy Firmy"
+            # Тег "Typ Kontrahenta"
+            # Создавать в ручную, заполнять через Power Avtomation ("url", "company_site_url", "Strona WWW", "", "_info_contractor", None),
+            
+            # TODO: Сделать общим для: company, contact, project, worker
+            ("multiline_text", "company_address", "Adres firmy", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_contractor", None),
+            ("text", "company_city", "Miasto", "", "_info_contractor", None),
+            ("text", "company_postal_code", "Kod pocztowy", "", "_info_contractor", None),
+            ("text", "company_country", "Kraj", "", "_info_contractor", None),
+            ("text", "company_email", "Email firmy", "", "_info_contractor", None),
+            ("text", "company_phone", "Telefon firmy", "", "_info_contractor", None),
+            ("boolean", "company_IsActive", "Aktywny kontrahent", "", "_info_contractor", None),
         ]
-        contractors_info_content_type = (
+        company_info_content_type = (
             "Kontrahenci.InfoCT",
             "",
-            "Organization.InfoCT",
+            "Company.InfoCT",
             {}
         )
         return self._run_build_and_publish_content_type(
-            ct_name=contractors_info_content_type[0],
-            ct_description=contractors_info_content_type[1],
-            ct_group=contractors_info_content_type[2],
-            ct_parent=contractors_info_content_type[3],
-            columns=contractors_info_columns
+            ct_name=company_info_content_type[0],
+            ct_description=company_info_content_type[1],
+            ct_group=company_info_content_type[2],
+            ct_parent=company_info_content_type[3],
+            columns=company_info_columns
         )
 
 
