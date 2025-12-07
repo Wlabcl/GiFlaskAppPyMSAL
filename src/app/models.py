@@ -10,8 +10,12 @@ class OrderItemData:
     item_id: Optional[str] = None
     item_quantity: Optional[int] = None
     item_price: Optional[float] = None
-    seller_id: Optional[str] = None
+    # item_serial_number: Optional[str] = None
+    # item_category: Optional[str] = None
+    # TODO: переименовать: order_id
     allegro_order_id: Optional[str] = None
+    # TODO: убрать
+    seller_id: Optional[str] = None
     delivery_id: Optional[str] = None
     delivery_address: Optional[str] = None
     delivery_date: Optional[str] = None

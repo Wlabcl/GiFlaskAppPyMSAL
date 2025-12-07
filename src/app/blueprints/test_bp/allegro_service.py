@@ -1,16 +1,37 @@
 import re
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Match
 from html import unescape
-from dataclasses import dataclass
 from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from app.models import OrderData, OrderItemData, Message
+from app.models import OrderData, OrderItemData, Message, field, dataclass
 from logger.logger import logger
 
-# {"text_block": str, "orders_id": {int: str}}
-class HtmlCleaner:
+@dataclass
+class DeliveryServiceData:
+    """
+    Еденица услуги = Еденица товара 
+    """
+    seller_id: Optional[str] = None
+    delivery_id: Optional[str] = None
+    delivery_address: Optional[str] = None
+    delivery_date: Optional[str] = None
+
+
+@dataclass
+class AllegroOrderContentResult:
+    """
+    Промежуточный класс
+    """
+    order_content: str
+    orders_id: Dict[int, str]
+    payment_link: Optional[str] = None
+
+
+# TODO: _extract_payment_link: "Spłać zakup"
+# AllegroOrderContentResult
+class OrderHtmlCleaner:
 
     @staticmethod
     def _decode_and_normalization_html(html: str) -> BeautifulSoup:
@@ -53,6 +74,11 @@ class HtmlCleaner:
         return result
 
     @staticmethod
+    def _extract_payment_link(soup: BeautifulSoup) -> str:
+        payment_link = [link.attrs.get("href") for link in soup.find_all("a") if link.text.strip() == "Spłać zakup"]
+        pass
+
+    @staticmethod
     def _extract_clean_text(soup: BeautifulSoup) -> str:
         # 1) Получаем текст с сохранением логической структуры
         text = soup.get_text(separator=" ")
@@ -65,7 +91,7 @@ class HtmlCleaner:
         return text
 
     @staticmethod
-    def _extract_main_text_block(text: str) -> str:
+    def _extract_order_content(text: str) -> str:
         start_marker = " od "
         end_marker = "Pozdrawiamy Allegro"
         exclude_text = "Powyżej znajdują się dane adresowe więcej niż 1 sprzedającego. Zadbaj o dane innych i nie przekazuj dalej tej wiadomości."
@@ -82,25 +108,25 @@ class HtmlCleaner:
         return main_block
     
     @staticmethod
-    def run(html) -> Dict[str, str | Dict[int, str]]:
-        soup = HtmlCleaner._decode_and_normalization_html(html)
-        orders_id = HtmlCleaner._extract_orders_id_from_link(soup)
-        text = HtmlCleaner._extract_clean_text(soup)
-        text_block = HtmlCleaner._extract_main_text_block(text)
+    def parse_order_content(html: str) -> AllegroOrderContentResult:
+        soup = OrderHtmlCleaner._decode_and_normalization_html(html)
+        orders_id = OrderHtmlCleaner._extract_orders_id_from_link(soup)
+        payment_link = OrderHtmlCleaner._extract_payment_link(soup)
+        clean_text = OrderHtmlCleaner._extract_clean_text(soup)
+        order_content = OrderHtmlCleaner._extract_order_content(clean_text)
         
-        return {"text_block": text_block, "orders_id": orders_id}
+        return AllegroOrderContentResult(order_content=order_content, orders_id=orders_id, payment_link=payment_link)
 
 # TODO: payment_exclude_text      : "Szczegóły spłaty Allegro Pay Business Co dalej? O zbliżającym się terminie spłaty przypomnimy Ci mailowo co najmniej 5 dni wcześniej. Jak spłacić Allegro Pay Business? Spłać swój zakup bezpiecznie i wygodnie w panelu Allegro Pay Business . Nie pobieramy żadnych opłat za spłaty."
-# TODO: payment_link              : "Spłać zakup"
 # TODO: payment_exclude_text      : "Możesz też zapłacić przelewem tradycyjnym . Pamiętaj, że bank może potrzebować kilku dni na rozliczenie takiego przelewu"
 # TODO: payment_traditional_blank : {"Nazwa banku": str, "Numer konta": str, "Nazwa odbiorcy": str, "Adres odbiorcy" str, "Tytuł przelewu": str, "Kwota przelewu" str}
 # TODO: recipient:invoice_company : {(Dane do faktury)"company_full_name": str, (ul.)"" Floriańska 6 02,03-707 Warszawa NIP: NIP: 1133067771"
-# blocks: list[str]
-class TextBlockSplitter:
+# blocks: List[str]
+class OrderContentSplitter:
     MARKERS = ["Płatność", "Dane odbiorcy przesyłki", "Dane sprzedając"]
     
     @staticmethod
-    def _find_next_marker(text: str, marker: str):
+    def _find_next_marker(text: str, marker: str) -> Optional[Match[str]]:
         """
         Ищет marker в тексте:
         1) сначала — как отдельное слово (\bmarker\b),
@@ -116,24 +142,23 @@ class TextBlockSplitter:
         return re.search(re.escape(marker), text, flags=re.IGNORECASE)
 
     @staticmethod
-    def split_other(text: str) -> list[str]:
-        blocks: list[str] = []
+    def split(text: str, markers: List[str] = MARKERS) -> List[str]:
+        blocks: List[str] = []
         start_idx = 0
         text_len = len(text)
 
-        for marker in TextBlockSplitter.MARKERS:
+        for marker in markers:
             # ищем маркер в оставшейся части текста
             sub = text[start_idx:]
             if not sub:
                 break
 
-            m = TextBlockSplitter._find_next_marker(sub, marker)
+            m = OrderContentSplitter._find_next_marker(sub, marker)
             if m:
                 # m.start() даёт индекс внутри sub, приводим к общему
                 end = start_idx + m.start()
                 block = text[start_idx:end].strip()
                 blocks.append(block)
-                logger.debug(f"[block] {block}")
                 # сдвигаем курсор на начало найденного маркера,
                 # чтобы следующий маркер искался уже после него
                 start_idx = end
@@ -144,41 +169,26 @@ class TextBlockSplitter:
         # добавляем оставшийся кусок текста
         block = text[start_idx:].strip()
         blocks.append(block)
-        logger.debug(f"[block] {block}")
-        return blocks
-
-    @staticmethod
-    def split_abp(text: str) -> list[str]:
-        blocks = []
-        start_idx = 0
-
-        for marker in TextBlockSplitter.MARKERS_ABP:
-            m = re.search(r'\b' + re.escape(marker) + r'\b', text[start_idx:], flags=re.IGNORECASE)
-            if m:
-                end = start_idx + m.start()
-                blocks.append(text[start_idx:end].strip())
-                start_idx = end
-        blocks.append(text[start_idx:].strip())
-
         return blocks
 
 # List[OrderItemData]
 class OffersParser:
 
     @staticmethod
-    def parse(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemData]:
+    def parse_offers(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemData]:
         """
         Поддержка:
         • Один продавец
         • Много продавцов: каждый начинается с "od <seller_id>"
         """
-        text = input_block.strip()
-
-        # Все подблоки вида: "od SELLER ... (до следующего od)"
+        items: List[OrderItemData] = field(default_factory=list)
         seller_blocks = []
+        
+        text = input_block.strip()
         pattern = re.compile(r'\bod (\S+)', re.IGNORECASE)
         matches = list(pattern.finditer(text))
 
+        # TODO: нормализовать
         if not matches:
             return []
 
@@ -195,7 +205,6 @@ class OffersParser:
             block_text = text[start:end].strip()
             seller_blocks.append((seller_id, allegro_order_id, block_text))
 
-        items: List[OrderItemData] = []
 
         # -------------------------------------------
         # Обработка каждого продавца
@@ -260,7 +269,7 @@ class DeliveryBlockParser:
         return m.group(1) if m else None
 
     @staticmethod
-    def parse(delivery_text: str) -> dict:
+    def parse(delivery_text: str) -> Dict[str, str]:
         if not delivery_text:
             return {}
 
@@ -324,7 +333,7 @@ class PaymentBlockParser:
     }
 
     @staticmethod
-    def parse(text: str) -> dict:
+    def parse(text: str) -> Dict[str, int | float | str]:
         out = {}
 
         # ------------------ Płatność ------------------
@@ -401,7 +410,7 @@ class RecipientBlockParser:
     ]
 
     @staticmethod
-    def parse(text: str) -> Dict:
+    def parse(text: str) -> Dict[str, str]:
         out = {}
 
         # ------------------ Dane odbiorcy przesyłki
@@ -440,7 +449,7 @@ class RecipientBlockParser:
 class SellersBlockParser:
 
     @staticmethod
-    def parse(text: str) -> List[Dict]:
+    def parse(text: str) -> List[Dict[str, str]]:
 
         sellers = []
         seller_blocks = re.findall(
@@ -486,8 +495,11 @@ class SellersBlockParser:
 
         return sellers
 
+
 class AllegroParser:
 
+    # TODO: нормализовать
+    # TODO: Как использовать для доп. обработки
     @staticmethod
     def _parse_common(clean: str, blocks: list, expected: int = 4) -> Dict[str, bool | List[str]]:
         """
@@ -502,7 +514,6 @@ class AllegroParser:
             for i, block in enumerate(blocks, 1):
                 logger.debug(f"[TextBlockSplitter][Block_{i}] {block}")
 
-            # TODO: Как использовать для доп. обработки
             return {
                 "error": True,
                 "error_type": "wrong_block_count",
@@ -516,32 +527,28 @@ class AllegroParser:
 
     @staticmethod
     def parse(html: str) -> Dict:
-        clean = HtmlCleaner.run(html)
-        blocks = TextBlockSplitter.split_other(clean.get("text_block"))
-        check = AllegroParser._parse_common(clean, blocks)
+        order_content = OrderHtmlCleaner.parse_order_content(html)
+        blocks = OrderContentSplitter.split(order_content.order_content)
 
-        #TODO: нормализовать
+        check = AllegroParser._parse_common(order_content.order_content, blocks)
         if check["error"]:
             return check
 
         block1, block2, block3, block4 = check["parsed"]
 
+        block_offers = OffersParser.parse_offers(block1, order_content.orders_id),
+        payment = PaymentBlockParser.parse(block2),
+        recipient = RecipientBlockParser.parse(block3),
+        sellers = SellersBlockParser.parse(block4),
+
         return {
             "error": False,
-            "order_items": OffersParser.parse(block1, clean.get("orders_id")),
-            "payment": PaymentBlockParser.parse(block2),
-            "recipient": RecipientBlockParser.parse(block3),
-            "sellers": SellersBlockParser.parse(block4),
         }
 
 @dataclass
 class AllegroReportBuilder:
-    allegro_order_items: List[OrderItemData] = None
-    allegro_orders: List[OrderData] = None
-
-    def __post_init__(self):
-        self.allegro_order_items = []
-        self.allegro_orders = []
+    allegro_order_items: List[OrderItemData] = field(default_factory=list)
+    allegro_orders: List[OrderData] = field(default_factory=list)
 
     def build_from_messages(self, messages_list: List[Message]) -> List[OrderData]:
         for msg in messages_list:
@@ -551,11 +558,6 @@ class AllegroReportBuilder:
                 continue
 
             order_data_dict = AllegroParser.parse(body_content)
-
-            logger.debug(f"[OTR]: {order_data_dict.get("order_items")}")
-            logger.debug(f"[OTR]: {order_data_dict.get("payment")}")
-            logger.debug(f"[OTR]: {order_data_dict.get("recipient")}")
-            logger.debug(f"[OTR]: {order_data_dict.get("sellers")}")
 
             if order_data_dict.get("error"):
                 logger.error(
