@@ -5,18 +5,9 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from app.models import OrderData, OrderItemData, Message, field, dataclass
+from app.models import OrderData, field, dataclass
+from app.entities import MessageEntity, OrderItemEntity, DeliveryEntity, SellerEntity
 from logger.logger import logger
-
-@dataclass
-class DeliveryServiceData:
-    """
-    Еденица услуги = Еденица товара 
-    """
-    seller_id: Optional[str] = None
-    delivery_id: Optional[str] = None
-    delivery_address: Optional[str] = None
-    delivery_date: Optional[str] = None
 
 
 @dataclass
@@ -120,7 +111,7 @@ class OrderHtmlCleaner:
 # TODO: payment_exclude_text      : "Szczegóły spłaty Allegro Pay Business Co dalej? O zbliżającym się terminie spłaty przypomnimy Ci mailowo co najmniej 5 dni wcześniej. Jak spłacić Allegro Pay Business? Spłać swój zakup bezpiecznie i wygodnie w panelu Allegro Pay Business . Nie pobieramy żadnych opłat za spłaty."
 # TODO: payment_exclude_text      : "Możesz też zapłacić przelewem tradycyjnym . Pamiętaj, że bank może potrzebować kilku dni na rozliczenie takiego przelewu"
 # TODO: payment_traditional_blank : {"Nazwa banku": str, "Numer konta": str, "Nazwa odbiorcy": str, "Adres odbiorcy" str, "Tytuł przelewu": str, "Kwota przelewu" str}
-# TODO: recipient:invoice_company : {(Dane do faktury)"company_full_name": str, (ul.)"" Floriańska 6 02,03-707 Warszawa NIP: NIP: 1133067771"
+# TODO: recipient:invoice_company : {(Dane do faktury)"company_full_name": str, (ul.)"company_address": str, "company_postal_code": str, "company_city": str, "company_NIP": str}
 # blocks: List[str]
 class OrderContentSplitter:
     MARKERS = ["Płatność", "Dane odbiorcy przesyłki", "Dane sprzedając"]
@@ -171,18 +162,22 @@ class OrderContentSplitter:
         blocks.append(block)
         return blocks
 
-# List[OrderItemData]
-class OffersParser:
+# TODO: проверить
+# List[OrderItemEntity], List[DeliveryEntity], List[SellerEntity]
+class OrdersParser:
 
     @staticmethod
-    def parse_offers(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemData]:
+    def parse_orders(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemEntity]:
         """
         Поддержка:
         • Один продавец
         • Много продавцов: каждый начинается с "od <seller_id>"
         """
-        items: List[OrderItemData] = field(default_factory=list)
-        seller_blocks = []
+        order_items: List[OrderItemEntity] = field(default_factory=list)
+        deliveries: List[DeliveryEntity] = field(default_factory=list)
+        sellers: List[SellerEntity] = field(default_factory=list)
+        
+        order_blocks = []
         
         text = input_block.strip()
         pattern = re.compile(r'\bod (\S+)', re.IGNORECASE)
@@ -203,17 +198,23 @@ class OffersParser:
                 end = len(text)
 
             block_text = text[start:end].strip()
-            seller_blocks.append((seller_id, allegro_order_id, block_text))
+
+            delivery = DeliveryBlockParser.parse(block_text)
+            delivery.order_id = allegro_order_id
+            deliveries.append(delivery)
+
+            seller = SellerEntity(seller_id=seller_id, order_id=allegro_order_id)
+            sellers.append(seller)
+
+            order_blocks.append((allegro_order_id, block_text))
 
 
         # -------------------------------------------
         # Обработка каждого продавца
         # -------------------------------------------
-        for seller_id, allegro_order_id, block_text in seller_blocks:
+        for allegro_order_id, block_text in order_blocks:
 
             # 1) Вырезаем блок доставки (он общий для всех товаров под одним продавцом)
-            delivery_raw = DeliveryBlockParser.extract_block(block_text)
-            delivery_info = DeliveryBlockParser.parse(delivery_raw)
 
             # 2) Удаляем блок доставки из текста, чтобы товары не "склеивались" с ним
             block_without_delivery = re.sub(
@@ -230,7 +231,7 @@ class OffersParser:
             )
 
             for m in item_pattern.finditer(block_without_delivery):
-                raw_name = m.group(1).strip()
+                item_name = m.group(1).strip()
                 item_id = m.group(2)
                 sum_price = float(m.group(3).replace(" ", "").replace(",", "."))
 
@@ -240,24 +241,23 @@ class OffersParser:
                     if m.group(5) else sum_price
                 )
 
-                item = OrderItemData(
-                    item_name=raw_name,
+                item = OrderItemEntity(
                     item_id=item_id,
+                    order_id=allegro_order_id,
+                    item_name=item_name,
                     item_quantity=qty,
                     item_price=price_each,
-                    seller_id=seller_id,
-                    allegro_order_id=allegro_order_id,
-                    **delivery_info
                 )
 
-                items.append(item)
+                order_items.append(item)
 
-        return items
+        return order_items, deliveries, sellers
 
-# {"delivery_id": str, "delivery_address": str, "delivery_date": str}
+# DeliveryEntity
 class DeliveryBlockParser:
+
     @staticmethod
-    def extract_block(text: str) -> Optional[str]:
+    def _extract_block(text: str) -> Optional[str]:
         """
         Вырезает фрагмент от 'Metoda dostawy' до 'Przejdź do Szczegółów zakupu'.
         """
@@ -269,9 +269,11 @@ class DeliveryBlockParser:
         return m.group(1) if m else None
 
     @staticmethod
-    def parse(delivery_text: str) -> Dict[str, str]:
+    def parse(input_block: str) -> DeliveryEntity:
+        delivery_text = DeliveryBlockParser._extract_block(input_block)
+
         if not delivery_text:
-            return {}
+            return DeliveryEntity()
 
         t = " ".join(delivery_text.split())
 
@@ -287,18 +289,11 @@ class DeliveryBlockParser:
 
         delivery_address = m_addr.group(1).strip() if m_addr else None
 
-
         # Дата (если есть)
         m_date = re.search(r'Przewidywany czas dostawy\s*(.+)', t)
         delivery_date = m_date.group(1).strip() if m_date else None
 
-        delivery_data = {
-            "delivery_id": delivery_id,
-            "delivery_address": delivery_address,
-            "delivery_date": delivery_date
-        }
-
-        return delivery_data
+        return DeliveryEntity(delivery_id=delivery_id, delivery_address=delivery_address, delivery_date=delivery_date)
 
 #  {'payment_summ': float, 'sale_date': iso, 'sale_month': str, 'number_month': int, 'payment_method': str, 'payment_option': int, 'cost_postponement': float, 'total_payment_summ': float, 'payment_term': iso, 'allegro_payment_id': str}
 class PaymentBlockParser:
@@ -536,7 +531,7 @@ class AllegroParser:
 
         block1, block2, block3, block4 = check["parsed"]
 
-        block_offers = OffersParser.parse_offers(block1, order_content.orders_id),
+        order_items, deliveries, sellers = OrdersParser.parse_orders(block1, order_content.orders_id),
         payment = PaymentBlockParser.parse(block2),
         recipient = RecipientBlockParser.parse(block3),
         sellers = SellersBlockParser.parse(block4),
@@ -547,10 +542,10 @@ class AllegroParser:
 
 @dataclass
 class AllegroReportBuilder:
-    allegro_order_items: List[OrderItemData] = field(default_factory=list)
+    allegro_order_items: List[OrderItemEntity] = field(default_factory=list)
     allegro_orders: List[OrderData] = field(default_factory=list)
 
-    def build_from_messages(self, messages_list: List[Message]) -> List[OrderData]:
+    def build_from_messages(self, messages_list: List[MessageEntity]) -> List[OrderData]:
         for msg in messages_list:
             body_content = msg.body.content
             if not body_content:
