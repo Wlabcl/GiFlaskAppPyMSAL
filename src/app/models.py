@@ -47,10 +47,12 @@ class OrderData:
 class ForBuildInvoiceItem:
     """Одна строка из таблицы товаров"""
     lp: str
+    
     index: str
     name: str
     quantity: str
     unit_price: str
+
     net_value: str
     vat_rate: str
     gross_value: str
