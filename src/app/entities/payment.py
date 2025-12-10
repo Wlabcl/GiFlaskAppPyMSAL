@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from typing import List, Optional
 from .order import OrderEntity
+from .project import ProjectEntity
 
 
 @dataclass
@@ -19,6 +20,8 @@ class PaymentEntity:
     payment_vat_rate: Optional[float] = None
     payment_summ: Optional[float] = None
     payment_summ_with_delays: Optional[float] = None
+    
+    payment_link: Optional[str] = None
 
     sale_date: Optional[str] = None  #  iso
     sale_month: Optional[str] = None  #  datetime

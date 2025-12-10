@@ -105,7 +105,8 @@ class AdminClientService:
                 logger.debug(f"[>>>>>>>>>>>>]")
                 
                 report_builder = AllegroReportBuilder()
-                allegro_orders = report_builder.build_from_messages(order_messages_list)
+                report_builder.build_from_messages(order_messages_list)
+                allegro_orders = report_builder.orders_asdict()
 
                 # existing_items = self.client.get_list_items(site_id, list_id)
                 # existing_ids = {item["fields"].get("allegro_order_id") for item in existing_items}
@@ -113,7 +114,7 @@ class AdminClientService:
 
                 # resp = self.client.add_list_items(site_id, list_id, new_orders)
                 # new_o.extend(resp)
-                new_o = allegro_orders
+                new_o = report_builder.allegro_order_items
 
         return {"count": len(new_o), "uploads": new_o}
 

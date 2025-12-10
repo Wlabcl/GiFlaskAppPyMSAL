@@ -5,8 +5,8 @@ from urllib.parse import urlparse
 
 from bs4 import BeautifulSoup
 
-from app.models import OrderData, field, dataclass
-from app.entities import MessageEntity, OrderItemEntity, DeliveryEntity, SellerEntity
+from app.models import field, dataclass
+from app.entities import MessageEntity, OrderItemEntity, DeliveryEntity, SellerEntity, PaymentEntity, ProjectEntity, OrderEntity, WorkerEntity
 from logger.logger import logger
 
 
@@ -15,9 +15,18 @@ class AllegroOrderContentResult:
     """
     Промежуточный класс
     """
-    order_content: str
-    orders_id: Dict[int, str]
+    payment_content: str
     payment_link: Optional[str] = None
+    orders_id: List[str] = field(default_factory=list)
+
+@dataclass
+class ReMapperOrderResult:
+    """
+    Промежуточный класс
+    """
+    orders_items: List[OrderItemEntity] = field(default_factory=list)
+    deliveries: List[DeliveryEntity] = field(default_factory=list)
+    sellers: List[SellerEntity] = field(default_factory=list)
 
 
 # TODO: _extract_payment_link: "Spłać zakup"
@@ -45,12 +54,12 @@ class OrderHtmlCleaner:
         return result
 
     @staticmethod
-    def _extract_orders_id_from_link(soup: BeautifulSoup) -> Dict[int, str]:
-        result: Dict = {}
+    def _extract_orders_id_from_link(soup: BeautifulSoup) -> List[str]:
+        result: list = []
 
         orders_link = [link.attrs.get("href") for link in soup.find_all("a") if link.text.strip() == "Przejdź do Szczegółów zakupu"]
 
-        for i, link in enumerate(orders_link):
+        for link in orders_link:
             parsed = urlparse(link)
             parts = parsed.path.strip("/").split("/")
             try:
@@ -60,14 +69,14 @@ class OrderHtmlCleaner:
                 logger.error(f"Incorect link path: {e}, link: {link}")
                 continue
 
-            result[i] = order_id
+            result.append(order_id)
 
         return result
 
     @staticmethod
     def _extract_payment_link(soup: BeautifulSoup) -> str:
-        payment_link = [link.attrs.get("href") for link in soup.find_all("a") if link.text.strip() == "Spłać zakup"]
-        pass
+        return [link.attrs.get("href") for link in soup.find_all("a") if link.text.strip() == "Spłać zakup"]
+        # pass
 
     @staticmethod
     def _extract_clean_text(soup: BeautifulSoup) -> str:
@@ -104,9 +113,9 @@ class OrderHtmlCleaner:
         orders_id = OrderHtmlCleaner._extract_orders_id_from_link(soup)
         payment_link = OrderHtmlCleaner._extract_payment_link(soup)
         clean_text = OrderHtmlCleaner._extract_clean_text(soup)
-        order_content = OrderHtmlCleaner._extract_order_content(clean_text)
+        payment_content = OrderHtmlCleaner._extract_order_content(clean_text)
         
-        return AllegroOrderContentResult(order_content=order_content, orders_id=orders_id, payment_link=payment_link)
+        return AllegroOrderContentResult(payment_content=payment_content, orders_id=orders_id, payment_link=payment_link)
 
 # TODO: payment_exclude_text      : "Szczegóły spłaty Allegro Pay Business Co dalej? O zbliżającym się terminie spłaty przypomnimy Ci mailowo co najmniej 5 dni wcześniej. Jak spłacić Allegro Pay Business? Spłać swój zakup bezpiecznie i wygodnie w panelu Allegro Pay Business . Nie pobieramy żadnych opłat za spłaty."
 # TODO: payment_exclude_text      : "Możesz też zapłacić przelewem tradycyjnym . Pamiętaj, że bank może potrzebować kilku dni na rozliczenie takiego przelewu"
@@ -163,19 +172,19 @@ class OrderContentSplitter:
         return blocks
 
 # TODO: проверить
-# List[OrderItemEntity], List[DeliveryEntity], List[SellerEntity]
-class OrdersParser:
+# ReMapperOrderResult
+class ReMapperOrder:
 
     @staticmethod
-    def parse_orders(input_block: str, orders_id: Dict[int, str]) -> List[OrderItemEntity]:
+    def parse_orders(input_block: str, orders_id: Dict[int, str]) -> ReMapperOrderResult:
         """
         Поддержка:
         • Один продавец
         • Много продавцов: каждый начинается с "od <seller_id>"
         """
-        order_items: List[OrderItemEntity] = field(default_factory=list)
-        deliveries: List[DeliveryEntity] = field(default_factory=list)
-        sellers: List[SellerEntity] = field(default_factory=list)
+        orders_items: List[OrderItemEntity] = []
+        deliveries: List[DeliveryEntity] = []
+        sellers: List[SellerEntity] = []
         
         order_blocks = []
         
@@ -249,9 +258,9 @@ class OrdersParser:
                     item_price=price_each,
                 )
 
-                order_items.append(item)
+                orders_items.append(item)
 
-        return order_items, deliveries, sellers
+        return ReMapperOrderResult(orders_items=orders_items, deliveries=deliveries, sellers=sellers)
 
 # DeliveryEntity
 class DeliveryBlockParser:
@@ -293,9 +302,13 @@ class DeliveryBlockParser:
         m_date = re.search(r'Przewidywany czas dostawy\s*(.+)', t)
         delivery_date = m_date.group(1).strip() if m_date else None
 
-        return DeliveryEntity(delivery_id=delivery_id, delivery_address=delivery_address, delivery_date=delivery_date)
+        return DeliveryEntity(
+            delivery_id=delivery_id,
+            delivery_address=delivery_address,
+            delivery_date=delivery_date
+        )
 
-#  {'payment_summ': float, 'sale_date': iso, 'sale_month': str, 'number_month': int, 'payment_method': str, 'payment_option': int, 'cost_postponement': float, 'total_payment_summ': float, 'payment_term': iso, 'allegro_payment_id': str}
+# PaymentEntity
 class PaymentBlockParser:
     PL_MONTH_MAP = {
         "stycznia": "01",
@@ -328,8 +341,8 @@ class PaymentBlockParser:
     }
 
     @staticmethod
-    def parse(text: str) -> Dict[str, int | float | str]:
-        out = {}
+    def parse(text: str, payment_link: str, orders: List[OrderEntity]) -> PaymentEntity:
+        out = {"payment_link": payment_link, "orders": orders}
 
         # ------------------ Płatność ------------------
         m = re.search(r'Płatność\s*([\d\s,.]+)zł', text)
@@ -345,7 +358,7 @@ class PaymentBlockParser:
             iso = f"{year}-{month}-{int(day):02d}T{time}:00Z"
             out["sale_date"] = iso
             out["sale_month"] = month_nom.capitalize()
-            out["number_month"] = month
+            out["sale_month_int"] = month
 
         # ------------------ Metoda płatności ------------------
         # ищем ключевые слова в тексте
@@ -363,11 +376,11 @@ class PaymentBlockParser:
         # ------------------ Koszt odroczenia ------------------
         m = re.search(r'Koszt odroczenia\s*([\d\s,.]+)zł', text)
         if m:
-            out["cost_postponement"] = float(m.group(1).replace(" ", "").replace(",", "."))
+            out["payment_delays"] = float(m.group(1).replace(" ", "").replace(",", "."))
         # ------------------ Całkowita kwota spłaty ------------------
         m = re.search(r'Całkowita kwota spłaty\s*([\d\s,.]+)zł', text)
         if m:
-            out["total_payment_summ"] = float(m.group(1).replace(" ", "").replace(",", "."))
+            out["payment_summ_with_delays"] = float(m.group(1).replace(" ", "").replace(",", "."))
         # ------------------ Termin spłaty ------------------
         m = re.search(r'Termin spłaty\s*(\d{1,2}) (\w+) (\d{4})', text)
         if m:
@@ -378,11 +391,12 @@ class PaymentBlockParser:
         # ------------------ Numer płatności ------------------
         m = re.search(r'Numer płatności\s*([\w-]+)', text)
         if m:
-            out["allegro_payment_id"] = m.group(1)
+            out["payment_id"] = m.group(1)
 
-        return out
+        result = PaymentEntity(**out)
+        return result
 
-# {"worker": str, "project_address": str, "project_name": str, "invoice_company": str}
+# ProjectEntity
 class RecipientBlockParser:
     INVESTMENTS_SBL = {
         "ALSTAL": "Unii Lubelskiej 6 / budowa, 61-249 Poznań",
@@ -405,48 +419,52 @@ class RecipientBlockParser:
     ]
 
     @staticmethod
-    def parse(text: str) -> Dict[str, str]:
-        out = {}
+    def parse(text: str) -> ProjectEntity:
+        worker = WorkerEntity()
+        project = ProjectEntity()
 
         # ------------------ Dane odbiorcy przesyłki
         m = re.search(r'Dane odbiorcy przesyłki\s+([A-Z][a-zA-Z]+ [A-Z][a-zA-Z]+)', text)
         if m:
-            out["worker"] = m.group(1)
+            worker.worker = m.group(1)
 
             # Адрес получателя
-            m2 = re.search(rf'{out["worker"]}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
+            m2 = re.search(rf'{worker.worker}\s+(.+?)\s*(?:Dane do faktury|\+\d{{9,}})', text)
             if m2:
                 addr = m2.group(1).strip()
                 for c in RecipientBlockParser.COMPANY_VARIANTS:
                     if addr.startswith(c):
                         addr = addr[len(c):].strip()
                         break
-                out["project_address"] = addr
+                project.project_address = addr
                 for project_name, project_addr in RecipientBlockParser.INVESTMENTS_SBL.items():
                     if project_addr and project_addr.lower() == addr.lower():
-                        out["project_name"] = project_name
+                        project.project_name = project_name
+                        project.project_id = project_name
                         break
 
         # Телефон получателя
         m = re.search(r'(\+48)\D?(\d{3})\D?(\d{3})\D?(\d{3})', text)
         if m:
             prefix, *nums = m.groups()
-            out["worker_phone"] = prefix + " " + " ".join(nums)
+            worker.worker_phone = prefix + " " + " ".join(nums)
 
         # ------------------ Dane do faktury
         m = re.search(r'Dane do faktury\s+(.+)', text)
         if m:
-            out["invoice_company"] = m.group(1).strip()
+            project.company_id = m.group(1).strip()
 
-        return out
+        project.workers = [worker]
+        return project
 
-# [{'seller_id': str, 'seller_phone': str, 'seller_email': str}]
+# List[SellerEntity]
 class SellersBlockParser:
 
     @staticmethod
-    def parse(text: str) -> List[Dict[str, str]]:
+    def parse(text: str, list_sellers: List[SellerEntity]) -> List[SellerEntity]:
 
-        sellers = []
+        sellers: List[SellerEntity] = []
+
         seller_blocks = re.findall(
             r'(?:Dane sprzedającego|Dane sprzedających)\s+(.+?)(?=(?:Dane sprzedającego|Dane sprzedających|$))',
             text
@@ -482,11 +500,16 @@ class SellersBlockParser:
                     m_email = re.search(r'([\w\.-]+@allegromail\.pl)', seller_text)
                     seller_email = m_email.group(1) if m_email else None
 
-                    sellers.append({
+                    seller = {
                         "seller_id": seller_id,
                         "seller_phone": seller_phone,
                         "seller_email": seller_email
-                    })
+                    }
+                    for s in list_sellers:
+                        if s.seller_id != seller.get("seller_id"):
+                            continue
+                        s.seller_phone = seller.get("seller_phone")
+                        s.seller_email = seller.get("seller_email")
 
         return sellers
 
@@ -521,31 +544,123 @@ class AllegroParser:
         return {"error": False, "parsed": blocks}
 
     @staticmethod
-    def parse(html: str) -> Dict:
-        order_content = OrderHtmlCleaner.parse_order_content(html)
-        blocks = OrderContentSplitter.split(order_content.order_content)
+    def _build_orders(
+        orders_id: List[str],
+        sellers: List[SellerEntity],
+        deliveries: List[DeliveryEntity],
+        # items_map: List[OrderItemEntity],
+        payment_id: Optional[str],
+        recipient: ProjectEntity
+    ) -> List[OrderEntity]:
 
-        check = AllegroParser._parse_common(order_content.order_content, blocks)
+        orders: List[OrderEntity] = []
+
+        # Индексация для быстрого доступа
+        sellers_map     = {s.order_id: s for s in sellers}
+        deliveries_map  = {d.order_id: d for d in deliveries}
+
+        for oid in orders_id:
+
+            seller    = sellers_map.get(oid)
+            delivery  = deliveries_map.get(oid)
+
+            if not seller or not delivery:
+                # логировать проблему
+                logger.warning(f"Missing seller or delivery for order_id={oid}")
+                continue
+
+            order = OrderEntity(
+                seller=seller,
+                delivery=delivery,
+                order_id=oid,
+                payment_id=payment_id,
+                # items=items_map,
+                recipient=recipient
+            )
+
+            orders.append(order)
+
+        return orders
+
+    @staticmethod
+    def parse(html: str) -> Dict:
+        payment_content = OrderHtmlCleaner.parse_order_content(html)
+        blocks = OrderContentSplitter.split(payment_content.payment_content)
+
+        check = AllegroParser._parse_common(payment_content.payment_content, blocks)
         if check["error"]:
             return check
 
-        block1, block2, block3, block4 = check["parsed"]
+        orders_block, payment_block, recipient_block, sellers_block = check["parsed"]
 
-        order_items, deliveries, sellers = OrdersParser.parse_orders(block1, order_content.orders_id),
-        payment = PaymentBlockParser.parse(block2),
-        recipient = RecipientBlockParser.parse(block3),
-        sellers = SellersBlockParser.parse(block4),
+        re_map_result = ReMapperOrder.parse_orders(
+            orders_block,
+            payment_content.orders_id
+        )
+        
+        items = re_map_result.orders_items
+
+        payment = PaymentBlockParser.parse(
+            text=payment_block,
+            payment_link=payment_content.payment_link,
+            orders=payment_content.orders_id,
+        )
+
+        SellersBlockParser.parse(sellers_block, list_sellers=re_map_result.sellers)
+        recipient = RecipientBlockParser.parse(recipient_block)
+        
+        orders = AllegroParser._build_orders(
+            orders_id=payment_content.orders_id,
+            sellers=re_map_result.sellers,
+            deliveries=re_map_result.deliveries,
+            # items_map=items,
+            payment_id=payment.payment_id,
+            recipient=recipient
+        )
+
+        payment.project_id = recipient.project_id
 
         return {
             "error": False,
+            "payment": payment,
+            "orders": orders,
+            "items": items
         }
 
 @dataclass
 class AllegroReportBuilder:
     allegro_order_items: List[OrderItemEntity] = field(default_factory=list)
-    allegro_orders: List[OrderData] = field(default_factory=list)
+    allegro_orders: List[OrderEntity] = field(default_factory=list)
+    allegro_payments: List[PaymentEntity] = field(default_factory=list)
 
-    def build_from_messages(self, messages_list: List[MessageEntity]) -> List[OrderData]:
+    def orders_asdict(self) -> Dict:
+        orders_asdict: List = []
+
+        for order in self.allegro_orders:
+            order_asdict = {
+                "delivery_address": order.delivery.delivery_address,
+                "delivery_date": order.delivery.delivery_date,
+                "delivery_id": order.delivery.delivery_id,
+
+                "order_id": order.order_id,
+
+                "payment_id": order.payment_id,
+
+                "project_address": order.recipient.project_address,
+                "project_name": order.recipient.project_name,
+                "company_id": order.recipient.workers[0].company_id,
+
+                "worker": order.recipient.workers[0].worker,
+                "worker_phone": order.recipient.workers[0].worker_phone,
+
+                "seller_email": order.seller.seller_email,
+                "seller_id": order.seller.seller_id,
+                "seller_phone": order.seller.seller_phone
+            }
+            orders_asdict.append(order_asdict)
+        return orders_asdict
+
+    def build_from_messages(self, messages_list: List[MessageEntity]) -> None:
         for msg in messages_list:
             body_content = msg.body.content
             if not body_content:
@@ -564,30 +679,12 @@ class AllegroReportBuilder:
                 # можно продолжить, можно накопить ошибки
                 continue
 
-            # Формируем OrderData
-            recipient = order_data_dict.get("recipient", {})
-            payment = order_data_dict.get("payment", {})
+            payment: PaymentEntity = order_data_dict.get("payment", {})
+            payment.message_id = msg.message_id
 
-            order_info = OrderData(
-                message_id=msg.message_id,
-                sale_date=payment.get("sale_date"),
-                sale_month=payment.get("sale_month"),
-                payment_method=payment.get("payment_method"),
-                number_month=payment.get("number_month"),
-                payment_summ=payment.get("payment_summ"),
-                payment_term=payment.get("payment_term", payment.get("sale_date")),
-                allegro_payment_id=payment.get("allegro_payment_id"),
-                # allegro_order_id=order.get("allegro_order_id"),
-                worker=recipient.get("worker"),
-                project_address=recipient.get("project_address"),
-                project_name=recipient.get("project_name"),
-                worker_phone=recipient.get("worker_phone"),
-                # seller_id=recipient.get("sellers").get("seller_id"),
-                # seller_count=len(recipient.get("sellers", [])) if "sellers" in recipient else 1,
-                has_invoice=False
-            )
-            self.allegro_orders.append(order_info)
-            # break
+            self.allegro_order_items.extend(order_data_dict.get("items", {}))
+            self.allegro_orders.extend(order_data_dict.get("orders", {}))
+            self.allegro_payments.append(payment)
 
-        return self.allegro_orders
+        return None
 
