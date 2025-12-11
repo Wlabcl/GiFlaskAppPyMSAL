@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 import requests
 
 
-# @log_methods
+@log_methods
 class GraphBaseClient(ABC):
     """
     Базовый абстрактный клиент для взаимодействия с Microsoft Graph API.
