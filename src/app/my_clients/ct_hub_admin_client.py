@@ -115,6 +115,13 @@ class CTHubAdminClient(GraphBaseClient):
 
     # ---- PRIVATE BUILD METHODS FOR EACH TYPE SITE COLUMNS
     def _create_text(self, display, internal, desc, group, extra=None) -> dict:
+        """
+        allowMultipleLines: boolean - Логический	Указывает, разрешено ли отображать несколько строк текста.
+        appendChangesToExistingText: boolean - Логический Указывает, что должно происходить при обновлении данного столбца: новый текст должен заменять существующий либо дополнять его.
+        linesForEditing: int - Размер текстового поля.
+        maxLength: int - Максимальное количество символов для значения.
+        textType: str - Тип хранимого текста. Должно иметь тип plain или richText
+        """
         payload = {
             "displayName": display,
             "name": internal,
@@ -122,9 +129,9 @@ class CTHubAdminClient(GraphBaseClient):
             "columnGroup": group,
             "text": {
                 "allowMultipleLines": extra.get("allowMultipleLines", False) if extra else False,
-                "textType": extra.get("textType", "plain") if extra else "plain",
+                "textType": extra.get("textType", "plain") if extra else "plain",  # "plain | richText"
                 "linesForEditing": extra.get("linesForEditing", 1) if extra else 1,
-                "maxLength": extra.get("maxLength", None) if extra else None
+                "maxLength": extra.get("maxLength", 255) if extra else 255
             }
         }
         return self._post_column(payload)
@@ -189,7 +196,7 @@ class CTHubAdminClient(GraphBaseClient):
             "columnGroup": group,
             "choice": {
                 "choices": extra.get("choices", []) if extra else [],
-                "displayAs": extra.get("displayAs", "dropDownMenu") if extra else "dropDownMenu",
+                "displayAs": extra.get("displayAs", "dropDownMenu") if extra else "dropDownMenu",  # "checkBoxes | dropDownMenu | radioButtons"
                 "allowTextEntry": extra.get("allowTextEntry", False) if extra else False
             }
         }
@@ -254,6 +261,12 @@ class CTHubAdminClient(GraphBaseClient):
         return self._post_column(payload)
 
     def _create_term(self, display, internal, desc, group, extra=None) -> dict:
+        """
+        allowMultipleValues: boolean - Указывает, допускает ли столбец несколько значений.
+        showFullyQualifiedName: boolean - Указывает, будет ли отображаться весь путь к термину или только метка термина.
+        parentTerm: - Указывает родительский термин, для которого можно выбрать дочерние термины в качестве значения столбца.
+        termSet: - Набор терминов, дочерние элементы которого можно выбрать в качестве значения столбца.
+        """
         payload = {
             "displayName": display,
             "name": internal,
@@ -288,6 +301,16 @@ class CTHubAdminClient(GraphBaseClient):
     def create_site_column(self, column: tuple) -> dict:
         """
         Создаёт site column на сайте SharePoint.
+        columnDefinition: {
+            "enforceUniqueValues": "Boolean",  # Если задано значение true, ни один из двух элементов списка не может иметь одинаковое значение для этого столбца.
+            "hidden": "Boolean",
+            "indexed": "Boolean",  # Указывает, можно ли использовать значения столбцов для сортировки и поиска.
+            "isDeletable": "Boolean",  # Указывает, можно ли удалить этот столбец.
+            "isSealed": "Boolean",  # Указывает, можно ли изменить столбец.
+            "readOnly": "Boolean",  # Указывает, можно ли менять значения в столбце.
+            "required": "Boolean",  # Указывает, является ли значение столбца необязательным.
+            "propagateChanges": "Boolean",  # Если значение true, изменения этого столбца будут распространяться в списки, реализующие столбец.
+        }
 
         Формат tuple:
         (fieldType, internalName, displayName, description, column_group, extra)
@@ -301,6 +324,7 @@ class CTHubAdminClient(GraphBaseClient):
             - lookup: {"listId": str, "columnName": str, "allowMultipleValues": bool, "allowUnlimitedLength": bool}
             - personOrGroup: {"allowMultipleSelection": bool, "chooseFromType": "peopleOnly|peopleAndGroups"}
             - currency: {"locale": str}
+            - term: {"allowMultipleValues": bool, "showFullyQualifiedName": bool}
             - boolean, term, thumbnail: extra=None
         """
 

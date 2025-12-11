@@ -182,7 +182,7 @@ class CTHubAdminClientService:
         self.client = cth_process_client
 
     def run(self):
-        return self.client.get(f"/sites/{self.client.content_type_hub_site_id}/termStore/groups/1108f15a-88a2-481b-91bc-a68e32f60ed0").json()
+        return self.create_calendarmask_content_type()
 
     def _run_build_and_publish_content_type(self, ct_name: str, ct_description: str, ct_group: str, ct_parent: dict, columns: list[tuple]) -> str:
         ct_resp = self.client.create_site_content_type(
@@ -195,6 +195,7 @@ class CTHubAdminClientService:
 
         for col in columns:
             col_resp = self.client.create_site_column(col)
+            logger.debug(f"[col_resp] {col_resp}")
             col_id = col_resp.get("id")
 
             self.client.add_site_column_to_content_type(
@@ -408,41 +409,20 @@ class CTHubAdminClientService:
 
     def create_calendarmask_content_type(self) -> str:
         calendarmask_info_columns = [
-            ("Number", "Year", "Год", "Год", "Base"),
-            ("Number", "Month", "Месяц", "Номер месяца", "Base"),
-
-            # 31 тип дня (воскресенье/праздник/обычный)
-            ("Choice", "Day01Type", "1", "Тип дня: Рабочий/Воскресенье/Праздник", "Base"),
-            ("Choice", "Day02Type", "2", "", "Base"),
-            ("Choice", "Day03Type", "3", "", "Base"),
-            ("Choice", "Day04Type", "4", "", "Base"),
-            ("Choice", "Day05Type", "5", "", "Base"),
-            ("Choice", "Day06Type", "6", "", "Base"),
-            ("Choice", "Day07Type", "7", "", "Base"),
-            ("Choice", "Day08Type", "8", "", "Base"),
-            ("Choice", "Day09Type", "9", "", "Base"),
-            ("Choice", "Day10Type", "10", "", "Base"),
-            ("Choice", "Day11Type", "11", "", "Base"),
-            ("Choice", "Day12Type", "12", "", "Base"),
-            ("Choice", "Day13Type", "13", "", "Base"),
-            ("Choice", "Day14Type", "14", "", "Base"),
-            ("Choice", "Day15Type", "15", "", "Base"),
-            ("Choice", "Day16Type", "16", "", "Base"),
-            ("Choice", "Day17Type", "17", "", "Base"),
-            ("Choice", "Day18Type", "18", "", "Base"),
-            ("Choice", "Day19Type", "19", "", "Base"),
-            ("Choice", "Day20Type", "20", "", "Base"),
-            ("Choice", "Day21Type", "21", "", "Base"),
-            ("Choice", "Day22Type", "22", "", "Base"),
-            ("Choice", "Day23Type", "23", "", "Base"),
-            ("Choice", "Day24Type", "24", "", "Base"),
-            ("Choice", "Day25Type", "25", "", "Base"),
-            ("Choice", "Day26Type", "26", "", "Base"),
-            ("Choice", "Day27Type", "27", "", "Base"),
-            ("Choice", "Day28Type", "28", "", "Base"),
-            ("Choice", "Day29Type", "29", "", "Base"),
-            ("Choice", "Day30Type", "30", "", "Base"),
-            ("Choice", "Day31Type", "31", "", "Base")
+            ("number", "mask_year", "Rok", "Rok. Indeks", "_calendar_mask", None),
+            ("number", "mask_month", "Miesiąc", "Numer Miesiąca. Indeks", "_calendar_mask", None),
+            ("number", "mask_day", "Dzień ", "Dzień. Indeks", "_calendar_mask", None),
+            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", None),
+            ("choice", "status_key", "Status dnia", "Typ dnia", "_calendar_mask", {
+                "choices": ["Praca", "Weekend", "święta", "Inne"],
+                "displayAs": "dropDownMenu",
+                "allowTextEntry": True,
+                "defaultValue": {"value": "String"}}),
+            ("text", "status_label", "Etykieta statusu", "Oznaczenie/Nazwa święta", "_calendar_mask", None),
+            ("boolean", "mask_isWeekend", "Weekend", "", "_calendar_mask", None),
+            ("boolean", "mask_isHoliday", "Święta", "", "_calendar_mask", None),
+            ("term", "tags",  "Tag", "Zarządzane metadane. Dodatkowe kategorie (schoolHoliday, bankHoliday...)", "_calendar_mask", None),
+            ("multiline_text", "mask_notes", "Notatki", "", "_calendar_mask", None)
         ]
         calendarmask_info_content_type = (
             "MaskaKalendarza.InfoCT",
