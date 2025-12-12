@@ -181,21 +181,218 @@ class CTHubAdminClientService:
     def __init__(self, cth_process_client: CTHubAdminClient):
         self.client = cth_process_client
 
-    def run(self):
-        return self.create_calendarmask_content_type()
+        self.test_site_id = "sblgroupspzoo.sharepoint.com,abe86290-c4c0-4256-a3c9-022069d79349,fc03425a-0285-44fa-a905-13f634ce9a90"
 
-    def _run_build_and_publish_content_type(self, ct_name: str, ct_description: str, ct_group: str, ct_parent: dict, columns: list[tuple]) -> str:
+        # Назначение: единый источник статусов дня (воскресенье, праздник, рабочий и т.п.). Индексы: комбинированный индекс (Year, Month, Day) и индекс на Date.
+        self.mask_calendar_columns = [
+            # TODO: как использовать базовое поле - "Title"
+            # TODO: руками? новый termSet -> ("term", "mask_tags", "Tag", "Zarządzane metadane. Dodatkowe kategorie (schoolHoliday, bankHoliday...)", "_calendar_mask", None),
+            ("number", "mask_year", "Rok", "Rok. Indeks", "_calendar_mask", {
+                "decimalPlaces": "none",
+                "displayAs": "number",
+                "minimum": 2022,
+                "maximum": 2035,
+                "required": True,
+                "indexed": True
+            }),
+            ("number", "mask_month", "Miesiąc", "Numer Miesiąca. Indeks", "_calendar_mask", {
+                "decimalPlaces": "none",
+                "displayAs": "number",
+                "minimum": 1,
+                "maximum": 12,
+                "required": True,
+                "indexed": True
+            }),
+            ("number", "mask_day", "Dzień ", "Dzień. Indeks", "_calendar_mask", {
+                "decimalPlaces": "none",
+                "displayAs": "number",
+                "minimum": 1,
+                "maximum": 31,
+                "required": True,
+                "indexed": True
+            }),
+            # TODO: проверить тип, добавить интексацию. поле использовать для фильтров и lookups
+            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", {
+                "enforceUniqueValues": True,
+                "required": True
+            }),
+            ("choice", "status_key", "Status dnia", "Typ dnia", "_calendar_mask", {
+                "choices": ["Praca", "Weekend", "Święta", "Inne"],
+                "displayAs": "dropDownMenu",
+                "allowTextEntry": True,
+                "defaultValue": {"value": "String"},
+                "required": True
+                }
+            ),
+            ("text", "status_label", "Etykieta statusu", "Oznaczenie/Nazwa święta", "_calendar_mask", None),
+            ("boolean", "mask_isWeekend", "Weekend", "", "_calendar_mask", None),
+            ("boolean", "mask_isHoliday", "Święta", "", "_calendar_mask", None),
+            ("multiline_text", "mask_notes", "Notatki", "", "_calendar_mask", None)
+        ]
+        self.mask_calendar_content_type = (
+            "MaskaKalendarza.InfoCT",
+            "Lista służbowa, wypełniana raz na cały rok. Lista ta: przechowuje wszystkie cechy miesiąca, pozwala łatwo obliczyć kolorystykę, nie psuje się od lutego/świętów/zmiany kalendarza.",
+            "CalendarMask.InfoCT",
+            {}
+        )
+
+        # Назначение: хранит записи работ по конкретной дате и сотруднику (источник правды по часам/объёму). Индексы: (Employee, Date) для быстрого поиска; при агрегации — индекс на Date. Примечание: может быть 0..N записей на один (сотрудник,дата). Для перехода из квадрата используем фильтр Employee+Date. 
+        self.daytime_work_columns = [
+            # TODO: как использовать базовое поле - "Title"
+            # ("lookup", "dt_worker", "Pracownik", "Imię Nazwisko pracownika. Link do listy 'Pracownicy:Title'. Indeks", "_daytime_work", {
+            #     "allowMultipleValues": False,
+            #     "allowUnlimitedLength": False,
+            #     "columnName": "Title",
+            #     "listId": "",
+            #     "primaryLookupColumnId": "",
+            #     "required": True,
+            #     # "indexed": True
+            # }),
+            # ("lookup", "dt_project", "Inwestycja", "Nazwa inwestycji. Link do listy 'Inwestycji:Title'. Indeks", "_daytime_work", {
+            #     "allowMultipleValues": False,
+            #     "allowUnlimitedLength": False,
+            #     "columnName": "Title",
+            #     "listId": "",
+            #     "primaryLookupColumnId": "",
+            #     "required": True,
+            #     # "indexed": True
+            # }),
+            # ("lookup", "dt_ewidencja", "Ewidencja czasu", "Odnośnik do wiersza pracownika w ewidencji czasu pracy", "_daytime_work", {
+            #     "allowMultipleValues": False,
+            #     "allowUnlimitedLength": False,
+            #     "columnName": "Title",
+            #     "listId": "",
+            #     "primaryLookupColumnId": ""
+            # }),
+            ("dateTime", "dt_work_date", "Data", "Data wykonania prac", "_daytime_work", {
+                "required": True,
+                "indexed": True
+            }),
+            ("number", "dt_hours", "Liczba godzin", "Liczba przepracowanych godzin", "_daytime_work", {
+                "decimalPlaces": "one",
+                "displayAs": "number",
+                "minimum": 0,
+                "maximum": 18
+            }),
+            # TODO: ?? text | term | choice | lookup -> + Tag??
+            ("text", "dt_work_type", "Rodzaj prac", "Opis wykonanych prac", "_daytime_work", None),
+            ("number", "dt_work_volume", "Zakres prac", "Ilość lub zakres wykonanych prac", "_daytime_work", {
+                "decimalPlaces": "automatic",
+                "displayAs": "number",
+            }),
+            ("number", "dt_day_rate", "Stawka dnia", "Stawka godzinowa pracownika na ten dzień", "_daytime_work", {
+                "decimalPlaces": "one",
+                "displayAs": "number",
+                "minimum": 0,
+                "maximum": 18
+            }),
+        ]
+        self.daytime_work_content_type = (
+            "CzasPracyDzienny.InfoCT",
+            "Lista Wykonanie w ciągu dnia. Przeznaczenie: przechowywanie szczegółowych informacji o faktycznie wykonanych pracach. Cechy szczególne: Na każdy dzień — 0, 1 lub kilka wpisów (w zależności od modelu rozliczeniowego). Dane można agregować według daty i pracownika podczas wyświetlania w 'Taśmie godzinowej'.",
+            "WorkDayTime.InfoCT",
+            {}
+        )
+
+        # Назначение: компактный визуальный табель; квадраты 1..31; поле для маски календаря/кеширования. Индексы: комбинированный (Employee, Year, Month) для быстрого поиска строки. Примечания: 1.DayN используются только для отображения и быстрого поиска/фильтрации. 2.CalendarMask кешируется Flow’ом при создании/обновлении строки (чтобы JSON-formatter не делал внешних lookups). 3.Для редактирования используем стандартную форму редактирования этой записи (переход по ссылке из квадрата) либо прямой переход в Дневное выполнение с фильтром.
+        self.ewidencja_czasu_columns = [
+            # TODO: как использовать базовое поле - "Title"
+            # ("lookup", "ew_worker", "Pracownik", "Imię Nazwisko pracownika. Link do listy 'Pracownicy:Title'. Indeks", "_ewidencja_czasu", {
+            #     "allowMultipleValues": False,
+            #     "allowUnlimitedLength": False,
+            #     "columnName": "Title",
+            #     "listId": "",
+            #     "primaryLookupColumnId": "",
+            #     "required": True,
+            #     # "indexed": True
+            # }),
+            ("number", "ew_year", "Rok", "Rok. Indeks", "_ewidencja_czasu", {
+                "decimalPlaces": "none",
+                "displayAs": "number",
+                "minimum": 2022,
+                "maximum": 2035,
+                "required": True,
+                "indexed": True
+            }),
+            ("number", "ew_month", "Miesiąc", "Numer Miesiąca. Indeks", "_ewidencja_czasu", {
+                "decimalPlaces": "none",
+                "displayAs": "number",
+                "minimum": 1,
+                "maximum": 12,
+                "required": True,
+                "indexed": True
+            }),
+            ("text", "ew_day01",  "1", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day02",  "2", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day03",  "3", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day04",  "4", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day05",  "5", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day06",  "6", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day07",  "7", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day08",  "8", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day09",  "9", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day10", "10", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day11", "11", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day12", "12", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day13", "13", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day14", "14", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day15", "15", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day16", "16", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day17", "17", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day18", "18", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day19", "19", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day20", "20", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day21", "21", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day22", "22", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day23", "23", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day24", "24", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day25", "25", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day26", "26", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day27", "27", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day28", "28", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day29", "29", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day30", "30", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ew_day31", "31", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("multiline_text", "ew_calendar_mask", "ew_calendar_mask", "JSON maska/pamięć podręczna od CalendarMask dla miesiąca (fromJSON) — przechowuje statusy 1..31", "_ewidencja_czasu", None),
+            ("number", "ew_hours_count", "Liczba godzin", "Liczba godzin", "_ewidencja_czasu", {
+                "decimalPlaces": "automatic",
+                "displayAs": "number",
+                "minimum": 0,
+            }),
+            # Создавать в ручную, заполнять через Power Avtomation ("url", "ew_url_form", "Formularza edycji", "Szablon odnośnika do formularza edycji tego wiersza", "_ewidencja_czasu", None)
+        ]
+        self.ewidencja_czasu_content_type = (
+            "KartaCzasu.InfoCT",
+            "Karta czasu pracy pracowników. Przeznaczenie: wizualna prezentacja stanu miesiąca: 1 wiersz — 31 kwadratów-dni. Cechy szczególne: Wszystkie kwadraty są klikalne - przejście do odpowiedniego wpisu na liście 'Wykonanie dzienne'. Kolor jest określany przez listę 'Kalendarz-Maska'.",
+            "TableHours.InfoCT",
+            {}
+        )
+
+        # Доп. рекомендации (коротко): 1.Генерация CalendarMask для месяца делать автоматом (Power Automate / Azure function) и записывать в ТабельЧасов.CalendarMask. 2.Создать представления и индексы (Employee,Year,Month) и (Year,Month,Date) в Календарь-Маска. 3.Для перехода при клике на квадрат формируй URL с фильтром Employee и Date (или сразу NewForm с префиллами). 4.Поля Day1..Day31 — хранение «читаемого» значения; детализация в Дневное выполнение.
+
+
+    def run(self):
+        test_site_lists = []
+        for name in ["test_mask_calendar", "test_daytime_work", "test_ewidencja_czasu"]:
+            lst = self.client.create_list(
+                site_id=self.test_site_id,
+                name=name
+            )
+            test_site_lists.append(lst)
+        return test_site_lists
+
+    def _run_build_and_publish_content_type(self, content_type: tuple, columns: list[tuple]) -> str:
+        
         ct_resp = self.client.create_site_content_type(
-            internal_name=ct_name,
-            description=ct_description,
-            content_type_group=ct_group,
-            base=ct_parent
+            internal_name=content_type[0],
+            description=content_type[1],
+            content_type_group=content_type[2],
+            base=content_type[3]
         )
         ct_id = ct_resp.get("id")
 
         for col in columns:
             col_resp = self.client.create_site_column(col)
-            logger.debug(f"[col_resp] {col_resp}")
             col_id = col_resp.get("id")
 
             self.client.add_site_column_to_content_type(
@@ -206,339 +403,209 @@ class CTHubAdminClientService:
         return self.client.publish_content_type(ct_id)
 
 
-
-    def create_company_content_type(self) -> str:
-        company_info_columns = [
-            # Базовый столбец "myItem" ("text", "Title", "Название", "", "_info_contractor", None),
-            ("text", "company_full_name", "Nazwa Firmy", "", "_info_contractor", None),
-            ("text", "company_short_name", "Skrót Nazwy Firmy", "", "_info_contractor", None),
-            ("text", "company_NIP", "NIP", "", "_info_contractor", None),
-            ("text", "company_REGON", "REGON", "", "_info_contractor", None),
-            ("text", "company_KRS", "KRS", "", "_info_contractor", None),
-            # lookup Список контактов
-            # Дата начала
-            # Тег "Skrót Nazwy Firmy"
-            # Тег "Typ Kontrahenta"
-            # Создавать в ручную, заполнять через Power Avtomation ("url", "company_site_url", "Strona WWW", "", "_info_contractor", None),
+    # def create_company_content_type(self) -> str:
+    #     company_info_columns = [
+    #         # Базовый столбец "myItem" ("text", "Title", "Название", "", "_info_contractor", None),
+    #         ("text", "company_full_name", "Nazwa Firmy", "", "_info_contractor", None),
+    #         ("text", "company_short_name", "Skrót Nazwy Firmy", "", "_info_contractor", None),
+    #         ("text", "company_NIP", "NIP", "", "_info_contractor", None),
+    #         ("text", "company_REGON", "REGON", "", "_info_contractor", None),
+    #         ("text", "company_KRS", "KRS", "", "_info_contractor", None),
+    #         # lookup Список контактов
+    #         # Дата начала
+    #         # Тег "Skrót Nazwy Firmy"
+    #         # Тег "Typ Kontrahenta"
+    #         # Создавать в ручную, заполнять через Power Avtomation ("url", "company_site_url", "Strona WWW", "", "_info_contractor", None),
             
-            # TODO: Сделать общим для: company, contact, project, worker
-            ("multiline_text", "company_address", "Adres firmy", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_contractor", None),
-            ("text", "company_city", "Miasto", "", "_info_contractor", None),
-            ("text", "company_postal_code", "Kod pocztowy", "", "_info_contractor", None),
-            ("text", "company_country", "Kraj", "", "_info_contractor", None),
-            ("text", "company_email", "Email firmy", "", "_info_contractor", None),
-            ("text", "company_phone", "Telefon firmy", "", "_info_contractor", None),
-            ("boolean", "company_IsActive", "Aktywny kontrahent", "", "_info_contractor", None),
-        ]
-        company_info_content_type = (
-            "Kontrahenci.InfoCT",
-            "",
-            "Company.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=company_info_content_type[0],
-            ct_description=company_info_content_type[1],
-            ct_group=company_info_content_type[2],
-            ct_parent=company_info_content_type[3],
-            columns=company_info_columns
-        )
+    #         # TODO: Сделать общим для: company, contact, project, worker
+    #         ("multiline_text", "company_address", "Adres firmy", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_contractor", None),
+    #         ("text", "company_city", "Miasto", "", "_info_contractor", None),
+    #         ("text", "company_postal_code", "Kod pocztowy", "", "_info_contractor", None),
+    #         ("text", "company_country", "Kraj", "", "_info_contractor", None),
+    #         ("text", "company_email", "Email firmy", "", "_info_contractor", None),
+    #         ("text", "company_phone", "Telefon firmy", "", "_info_contractor", None),
+    #         ("boolean", "company_IsActive", "Aktywny kontrahent", "", "_info_contractor", None),
+    #     ]
+    #     company_info_content_type = (
+    #         "Kontrahenci.InfoCT",
+    #         "",
+    #         "Company.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=company_info_content_type[0],
+    #         ct_description=company_info_content_type[1],
+    #         ct_group=company_info_content_type[2],
+    #         ct_parent=company_info_content_type[3],
+    #         columns=company_info_columns
+    #     )
+
+    # def create_employees_content_type(self) -> str:
+    #     employees_info_columns = [
+    #         ("text", "employeeFullName", "Imię i nazwisko"),
+    #         ("text", "employeeShortName", "Skrót imienia"),
+    #         ("person", "employeeAccount", "Konto M365"),
+    #         ("text", "employeePhone", "Telefon"),
+    #         ("text", "employeeEmail", "Email"),
+    #         ("date", "employeeBirthDate", "Data urodzenia"),
+    #         ("choice", "employeeDepartment", "Dział"),
+    #         ("choice", "employeePosition", "Stanowisko"),
+    #         ("text", "employeeCity", "Miasto"),
+    #         ("text", "employeeAddress", "Adres"),
+    #         ("text", "employeePostalCode", "Kod pocztowy"),
+    #         ("boolean", "employeeIsActive", "Aktywny pracownik"),
+    #         ("multiline_text", "employeeNotes", "Notatki"),
+    #         ("number", "employeeBaseRate", "Stawka podstawowa"),
+    #         ("number", "employeeTaxRate", "Stawka podatkowa"),
+    #         ("choice", "employeeContractType", "Rodzaj umowy"),
+    #         ("lookup", "contractorReference", "Powiązany Kontrahent"),
+    #     ]
+    #     employees_info_content_type = (
+    #         "Pracownicy.InfoCT",
+    #         "",
+    #         "Employees.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=employees_info_content_type[0],
+    #         ct_description=employees_info_content_type[1],
+    #         ct_group=employees_info_content_type[2],
+    #         ct_parent=employees_info_content_type[3],
+    #         columns=employees_info_columns
+    #     )
+
+    # def create_project_content_type(self) -> str:
+    #     project_info_columns = [
+    #         # Базовая информация
+    #         ("Text",          "ProjectCode",        "Код проекта",              "Уникальный код проекта или подразделения",                      "Основные"),
+    #         ("Text",          "ProjectName",        "Название проекта",         "Полное название проекта или подразделения",                    "Основные"),
+    #         ("Choice",        "ProjectType",        "Тип",                      "Проект или подразделение",                                     "Основные"),  
+    #         ("Lookup",        "ParentProject",      "Родительский проект",      "Иерархия проектов/подразделений",                              "Основные"),
+
+    #         # Детали и параметры
+    #         ("Text",          "Manager",            "Руководитель",             "Фио или ссылка на список сотрудников",                         "Параметры"),
+    #         ("Number",        "DefaultRate",        "Базовая ставка",           "Ставка по умолчанию для данного проекта",                      "Параметры"),
+    #         ("Choice",        "Status",             "Статус",                   "Активен/Закрыт/Заморожен",                                     "Параметры"),
+
+    #         # Контакты и информация
+    #         ("Text",          "Location",           "Локация",                  "Место выполнения работ или офис подразделения",                "Контакты"),
+    #         ("Text",          "Contacts",           "Контакты",                 "Рабочие контактные данные",                                    "Контакты"),
+
+    #         # Системные данные
+    #         ("DateTime",      "StartDate",          "Дата начала",              "Дата начала проекта или создания подразделения",               "Системные данные"),
+    #         ("DateTime",      "EndDate",            "Дата завершения",          "Желаемая или фактическая дата окончания",                      "Системные данные"),
+    #         ("MultiLineText", "Description",        "Описание",                 "Расширенное описание проекта или подразделения",               "Системные данные")
+    #     ]
+    #     project_info_content_type = (
+    #         "Inwestycji.InfoCT",
+    #         "",
+    #         "Project.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=project_info_content_type[0],
+    #         ct_description=project_info_content_type[1],
+    #         ct_group=project_info_content_type[2],
+    #         ct_parent=project_info_content_type[3],
+    #         columns=project_info_columns
+    #     )
 
 
+    # def create_accrualswriteoffsemployees_content_type(self) -> str:
+    #     accrualswriteoffsemployees_info_columns = [
+    #         ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
+    #         ("Number", "Year", "Год", "Год начисления", "Base"),
+    #         ("Number", "Month", "Месяц", "Месяц начисления", "Base"),
 
-    def create_employees_content_type(self) -> str:
-        employees_info_columns = [
-            ("text", "employeeFullName", "Imię i nazwisko"),
-            ("text", "employeeShortName", "Skrót imienia"),
-            ("person", "employeeAccount", "Konto M365"),
-            ("text", "employeePhone", "Telefon"),
-            ("text", "employeeEmail", "Email"),
-            ("date", "employeeBirthDate", "Data urodzenia"),
-            ("choice", "employeeDepartment", "Dział"),
-            ("choice", "employeePosition", "Stanowisko"),
-            ("text", "employeeCity", "Miasto"),
-            ("text", "employeeAddress", "Adres"),
-            ("text", "employeePostalCode", "Kod pocztowy"),
-            ("boolean", "employeeIsActive", "Aktywny pracownik"),
-            ("multiline_text", "employeeNotes", "Notatki"),
-            ("number", "employeeBaseRate", "Stawka podstawowa"),
-            ("number", "employeeTaxRate", "Stawka podatkowa"),
-            ("choice", "employeeContractType", "Rodzaj umowy"),
-            ("lookup", "contractorReference", "Powiązany Kontrahent"),
-        ]
-        employees_info_content_type = (
-            "Pracownicy.InfoCT",
-            "",
-            "Employees.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=employees_info_content_type[0],
-            ct_description=employees_info_content_type[1],
-            ct_group=employees_info_content_type[2],
-            ct_parent=employees_info_content_type[3],
-            columns=employees_info_columns
-        )
+    #         ("Number", "HoursTotal", "Итого часов", "Общее количество часов", "Work"),
+    #         ("Number", "RateFinal", "Итоговая ставка", "Итоговая ставка сотрудника", "Finance"),
 
+    #         ("Number", "Bonus", "Бонус", "Дополнительное начисление", "Finance"),
+    #         ("Number", "Penalty", "Штраф", "Размер штрафа", "Finance"),
+    #         ("Text", "PenaltyReason", "Основание штрафа", "Причина применения штрафа", "Finance"),
+    #         ("Number", "ExtraWriteOff", "Доп. списания", "Дополнительные списания", "Finance"),
+    #         ("Number", "Taxes", "Налоги", "Начисленные налоги", "Finance"),
 
+    #         ("Number", "ToCard", "К выплате на карту", "Сумма перевода", "Finance"),
+    #         ("Number", "Cash", "К выплате наличными", "Сумма выдачи наличными", "Finance"),
 
-    def create_project_content_type(self) -> str:
-        project_info_columns = [
-            # Базовая информация
-            ("Text",          "ProjectCode",        "Код проекта",              "Уникальный код проекта или подразделения",                      "Основные"),
-            ("Text",          "ProjectName",        "Название проекта",         "Полное название проекта или подразделения",                    "Основные"),
-            ("Choice",        "ProjectType",        "Тип",                      "Проект или подразделение",                                     "Основные"),  
-            ("Lookup",        "ParentProject",      "Родительский проект",      "Иерархия проектов/подразделений",                              "Основные"),
+    #         ("Choice", "Status", "Статус", "Черновик / Проверено / Утверждено / Закрыто", "Verification"),
 
-            # Детали и параметры
-            ("Text",          "Manager",            "Руководитель",             "Фио или ссылка на список сотрудников",                         "Параметры"),
-            ("Number",        "DefaultRate",        "Базовая ставка",           "Ставка по умолчанию для данного проекта",                      "Параметры"),
-            ("Choice",        "Status",             "Статус",                   "Активен/Закрыт/Заморожен",                                     "Параметры"),
+    #         ("Lookup", "DailyRef", "Связанные дни", "Ссылки на записи ДневноеВыполнение", "Link")
+    #     ]
+    #     accrualswriteoffsemployees_info_content_type = (
+    #         "NaliczeniaOdpisyPracownicy.InfoCT",
+    #         "",
+    #         "AccrualsWriteOffsEmployees.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=accrualswriteoffsemployees_info_content_type[0],
+    #         ct_description=accrualswriteoffsemployees_info_content_type[1],
+    #         ct_group=accrualswriteoffsemployees_info_content_type[2],
+    #         ct_parent=accrualswriteoffsemployees_info_content_type[3],
+    #         columns=accrualswriteoffsemployees_info_columns
+    #     )
 
-            # Контакты и информация
-            ("Text",          "Location",           "Локация",                  "Место выполнения работ или офис подразделения",                "Контакты"),
-            ("Text",          "Contacts",           "Контакты",                 "Рабочие контактные данные",                                    "Контакты"),
+    # def create_salaryemployees_content_type(self) -> str:
+    #     salaryemployees_info_columns = [
+    #         ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
+    #         ("Number", "Year", "Год", "Год", "Base"),
+    #         ("Number", "Month", "Месяц", "Месяц", "Base"),
 
-            # Системные данные
-            ("DateTime",      "StartDate",          "Дата начала",              "Дата начала проекта или создания подразделения",               "Системные данные"),
-            ("DateTime",      "EndDate",            "Дата завершения",          "Желаемая или фактическая дата окончания",                      "Системные данные"),
-            ("MultiLineText", "Description",        "Описание",                 "Расширенное описание проекта или подразделения",               "Системные данные")
-        ]
-        project_info_content_type = (
-            "Inwestycji.InfoCT",
-            "",
-            "Project.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=project_info_content_type[0],
-            ct_description=project_info_content_type[1],
-            ct_group=project_info_content_type[2],
-            ct_parent=project_info_content_type[3],
-            columns=project_info_columns
-        )
+    #         ("Number", "HoursTotal", "Итого часов", "Фактически закрытые часы", "Work"),
+    #         ("Number", "RateFinal", "Итоговая ставка", "Финальная ставка", "Finance"),
+    #         ("Number", "Accrued", "Начислено", "Итоговое начисление", "Finance"),
+    #         ("Number", "Taxes", "Налоги", "Финальные налоги", "Finance"),
 
+    #         ("Number", "ToCard", "Карта", "Сумма перечисленная на карту", "Finance"),
+    #         ("Number", "Cash", "Наличные", "Сумма к выдаче наличными", "Finance"),
 
+    #         ("Date", "PaidDate", "Дата выплаты", "Дата окончательной выплаты", "Finance"),
 
-    def create_workdaytime_content_type(self) -> str:
-        workdaytime_info_columns = [
-            ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
-            ("Number", "Year", "Год", "Год выполнения работ", "Base"),
-            ("Number", "Month", "Месяц", "Номер месяца", "Base"),
-            ("Date", "WorkDate", "Дата", "Дата выполнения работ", "Base"),
+    #         ("Text", "Comment", "Комментарий", "Примечание бухгалтера", "Finance"),
 
-            ("Number", "Hours", "Кол-во часов", "Количество отработанных часов", "Work"),
-            ("Text", "WorkType", "Вид работ", "Описание вида выполненных работ", "Work"),
-            ("Number", "WorkVolume", "Объем работ", "Количество или объем выполненного", "Work"),
-            ("Number", "Rate", "Ставка", "Часовая ставка сотрудника на этот день", "Work"),
+    #         ("Lookup", "AccrualRef", "Источник", "Ссылка на запись в НачисленияСписанияСотрудников", "Link")
+    #     ]
+    #     salaryemployees_info_content_type = (
+    #         "WynagrodzeniePracowników.InfoCT",
+    #         "",
+    #         "SalaryEmployees.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=salaryemployees_info_content_type[0],
+    #         ct_description=salaryemployees_info_content_type[1],
+    #         ct_group=salaryemployees_info_content_type[2],
+    #         ct_parent=salaryemployees_info_content_type[3],
+    #         columns=salaryemployees_info_columns
+    #     )
 
-            ("Lookup", "EmployeeRef", "Ссылка на Табель", "Ссылка на строку сотрудника в ТабельЧасов", "Link")
-        ]
-        workdaytime_info_content_type = (
-            "CzasPracyDzienny.InfoCT",
-            "Lista Wykonanie w ciągu dnia. Przeznaczenie: przechowywanie szczegółowych informacji o faktycznie wykonanych pracach. Cechy szczególne: Na każdy dzień — 0, 1 lub kilka wpisów (w zależności od modelu rozliczeniowego). Dane można agregować według daty i pracownika podczas wyświetlania w 'Taśmie godzinowej'.",
-            "WorkDayTime.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=workdaytime_info_content_type[0],
-            ct_description=workdaytime_info_content_type[1],
-            ct_group=workdaytime_info_content_type[2],
-            ct_parent=workdaytime_info_content_type[3],
-            columns=workdaytime_info_columns
-        )
+    # def create_cashmanager_content_type(self) -> str:
+    #     cashmanager_info_columns = [
+    #         ("User", "Manager", "Руководитель", "Лицо, получившее средства", "Base"),
+    #         ("Number", "Year", "Год", "Год", "Base"),
+    #         ("Number", "Month", "Месяц", "Месяц", "Base"),
 
+    #         ("Number", "GivenCash", "Выдано наличными", "Сумма выданная руководителю", "Finance"),
+    #         ("Number", "SpentCash", "Израсходовано", "Сумма расходов", "Finance"),
+    #         ("Number", "Balance", "Остаток", "Остаток наличных у руководителя", "Finance"),
 
+    #         ("Date", "IssuedDate", "Дата выдачи", "Дата передачи средств", "Finance"),
 
-    def create_tablehours_content_type(self) -> str:
-        tablehours_info_columns = [
-            ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
-            ("Number", "Year", "Год", "Год табеля", "Base"),
-            ("Number", "Month", "Месяц", "Номер месяца", "Base"),
-
-            # 31 день
-            ("Number", "Day01", "1", "Отработанные часы или код дня", "Work"),
-            ("Number", "Day02", "2", "", "Work"),
-            ("Number", "Day03", "3", "", "Work"),
-            ("Number", "Day04", "4", "", "Work"),
-            ("Number", "Day05", "5", "", "Work"),
-            ("Number", "Day06", "6", "", "Work"),
-            ("Number", "Day07", "7", "", "Work"),
-            ("Number", "Day08", "8", "", "Work"),
-            ("Number", "Day09", "9", "", "Work"),
-            ("Number", "Day10", "10", "", "Work"),
-            ("Number", "Day11", "11", "", "Work"),
-            ("Number", "Day12", "12", "", "Work"),
-            ("Number", "Day13", "13", "", "Work"),
-            ("Number", "Day14", "14", "", "Work"),
-            ("Number", "Day15", "15", "", "Work"),
-            ("Number", "Day16", "16", "", "Work"),
-            ("Number", "Day17", "17", "", "Work"),
-            ("Number", "Day18", "18", "", "Work"),
-            ("Number", "Day19", "19", "", "Work"),
-            ("Number", "Day20", "20", "", "Work"),
-            ("Number", "Day21", "21", "", "Work"),
-            ("Number", "Day22", "22", "", "Work"),
-            ("Number", "Day23", "23", "", "Work"),
-            ("Number", "Day24", "24", "", "Work"),
-            ("Number", "Day25", "25", "", "Work"),
-            ("Number", "Day26", "26", "", "Work"),
-            ("Number", "Day27", "27", "", "Work"),
-            ("Number", "Day28", "28", "", "Work"),
-            ("Number", "Day29", "29", "", "Work"),
-            ("Number", "Day30", "30", "", "Work"),
-            ("Number", "Day31", "31", "", "Work"),
-
-            ("LookupMulti", "DailyRef", "Дневные записи", "Связанные записи 'ДневноеВыполнение'", "Link")
-        ]
-        tablehours_info_content_type = (
-            "KartaCzasu.InfoCT",
-            "Karta czasu pracy pracowników. Przeznaczenie: wizualna prezentacja stanu miesiąca: 1 wiersz — 31 kwadratów-dni. Cechy szczególne: Wszystkie kwadraty są klikalne - przejście do odpowiedniego wpisu na liście 'Wykonanie dzienne'. Kolor jest określany przez listę 'Kalendarz-Maska'.",
-            "TableHours.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=tablehours_info_content_type[0],
-            ct_description=tablehours_info_content_type[1],
-            ct_group=tablehours_info_content_type[2],
-            ct_parent=tablehours_info_content_type[3],
-            columns=tablehours_info_columns
-        )
-
-
-
-    def create_calendarmask_content_type(self) -> str:
-        calendarmask_info_columns = [
-            ("number", "mask_year", "Rok", "Rok. Indeks", "_calendar_mask", None),
-            ("number", "mask_month", "Miesiąc", "Numer Miesiąca. Indeks", "_calendar_mask", None),
-            ("number", "mask_day", "Dzień ", "Dzień. Indeks", "_calendar_mask", None),
-            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", None),
-            ("choice", "status_key", "Status dnia", "Typ dnia", "_calendar_mask", {
-                "choices": ["Praca", "Weekend", "święta", "Inne"],
-                "displayAs": "dropDownMenu",
-                "allowTextEntry": True,
-                "defaultValue": {"value": "String"}}),
-            ("text", "status_label", "Etykieta statusu", "Oznaczenie/Nazwa święta", "_calendar_mask", None),
-            ("boolean", "mask_isWeekend", "Weekend", "", "_calendar_mask", None),
-            ("boolean", "mask_isHoliday", "Święta", "", "_calendar_mask", None),
-            ("term", "tags",  "Tag", "Zarządzane metadane. Dodatkowe kategorie (schoolHoliday, bankHoliday...)", "_calendar_mask", None),
-            ("multiline_text", "mask_notes", "Notatki", "", "_calendar_mask", None)
-        ]
-        calendarmask_info_content_type = (
-            "MaskaKalendarza.InfoCT",
-            "Lista służbowa, wypełniana raz na cały rok. Lista ta: przechowuje wszystkie cechy miesiąca, pozwala łatwo obliczyć kolorystykę, nie psuje się od lutego/świętów/zmiany kalendarza.",
-            "CalendarMask.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=calendarmask_info_content_type[0],
-            ct_description=calendarmask_info_content_type[1],
-            ct_group=calendarmask_info_content_type[2],
-            ct_parent=calendarmask_info_content_type[3],
-            columns=calendarmask_info_columns
-        )
-
-
-
-    def create_accrualswriteoffsemployees_content_type(self) -> str:
-        accrualswriteoffsemployees_info_columns = [
-            ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
-            ("Number", "Year", "Год", "Год начисления", "Base"),
-            ("Number", "Month", "Месяц", "Месяц начисления", "Base"),
-
-            ("Number", "HoursTotal", "Итого часов", "Общее количество часов", "Work"),
-            ("Number", "RateFinal", "Итоговая ставка", "Итоговая ставка сотрудника", "Finance"),
-
-            ("Number", "Bonus", "Бонус", "Дополнительное начисление", "Finance"),
-            ("Number", "Penalty", "Штраф", "Размер штрафа", "Finance"),
-            ("Text", "PenaltyReason", "Основание штрафа", "Причина применения штрафа", "Finance"),
-            ("Number", "ExtraWriteOff", "Доп. списания", "Дополнительные списания", "Finance"),
-            ("Number", "Taxes", "Налоги", "Начисленные налоги", "Finance"),
-
-            ("Number", "ToCard", "К выплате на карту", "Сумма перевода", "Finance"),
-            ("Number", "Cash", "К выплате наличными", "Сумма выдачи наличными", "Finance"),
-
-            ("Choice", "Status", "Статус", "Черновик / Проверено / Утверждено / Закрыто", "Verification"),
-
-            ("Lookup", "DailyRef", "Связанные дни", "Ссылки на записи ДневноеВыполнение", "Link")
-        ]
-        accrualswriteoffsemployees_info_content_type = (
-            "NaliczeniaOdpisyPracownicy.InfoCT",
-            "",
-            "AccrualsWriteOffsEmployees.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=accrualswriteoffsemployees_info_content_type[0],
-            ct_description=accrualswriteoffsemployees_info_content_type[1],
-            ct_group=accrualswriteoffsemployees_info_content_type[2],
-            ct_parent=accrualswriteoffsemployees_info_content_type[3],
-            columns=accrualswriteoffsemployees_info_columns
-        )
-
-
-
-    def create_salaryemployees_content_type(self) -> str:
-        salaryemployees_info_columns = [
-            ("User", "Employee", "Сотрудник", "ФИО сотрудника", "Base"),
-            ("Number", "Year", "Год", "Год", "Base"),
-            ("Number", "Month", "Месяц", "Месяц", "Base"),
-
-            ("Number", "HoursTotal", "Итого часов", "Фактически закрытые часы", "Work"),
-            ("Number", "RateFinal", "Итоговая ставка", "Финальная ставка", "Finance"),
-            ("Number", "Accrued", "Начислено", "Итоговое начисление", "Finance"),
-            ("Number", "Taxes", "Налоги", "Финальные налоги", "Finance"),
-
-            ("Number", "ToCard", "Карта", "Сумма перечисленная на карту", "Finance"),
-            ("Number", "Cash", "Наличные", "Сумма к выдаче наличными", "Finance"),
-
-            ("Date", "PaidDate", "Дата выплаты", "Дата окончательной выплаты", "Finance"),
-
-            ("Text", "Comment", "Комментарий", "Примечание бухгалтера", "Finance"),
-
-            ("Lookup", "AccrualRef", "Источник", "Ссылка на запись в НачисленияСписанияСотрудников", "Link")
-        ]
-        salaryemployees_info_content_type = (
-            "WynagrodzeniePracowników.InfoCT",
-            "",
-            "SalaryEmployees.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=salaryemployees_info_content_type[0],
-            ct_description=salaryemployees_info_content_type[1],
-            ct_group=salaryemployees_info_content_type[2],
-            ct_parent=salaryemployees_info_content_type[3],
-            columns=salaryemployees_info_columns
-        )
-
-
-
-    def create_cashmanager_content_type(self) -> str:
-        cashmanager_info_columns = [
-            ("User", "Manager", "Руководитель", "Лицо, получившее средства", "Base"),
-            ("Number", "Year", "Год", "Год", "Base"),
-            ("Number", "Month", "Месяц", "Месяц", "Base"),
-
-            ("Number", "GivenCash", "Выдано наличными", "Сумма выданная руководителю", "Finance"),
-            ("Number", "SpentCash", "Израсходовано", "Сумма расходов", "Finance"),
-            ("Number", "Balance", "Остаток", "Остаток наличных у руководителя", "Finance"),
-
-            ("Date", "IssuedDate", "Дата выдачи", "Дата передачи средств", "Finance"),
-
-            ("Text", "Reason", "Основание", "Основание выдачи средств", "Finance"),
-            ("Lookup", "SourceRef", "Источник", "Ссылка на НачисленияСписанияСотрудников", "Link")
-        ]
-        cashmanager_info_content_type = (
-            "GotówkaKierownik.InfoCT",
-            "",
-            "CashManager.InfoCT",
-            {}
-        )
-        return self._run_build_and_publish_content_type(
-            ct_name=cashmanager_info_columns[0],
-            ct_description=cashmanager_info_columns[1],
-            ct_group=cashmanager_info_columns[2],
-            ct_parent=cashmanager_info_columns[3],
-            columns=cashmanager_info_content_type
-        )
+    #         ("Text", "Reason", "Основание", "Основание выдачи средств", "Finance"),
+    #         ("Lookup", "SourceRef", "Источник", "Ссылка на НачисленияСписанияСотрудников", "Link")
+    #     ]
+    #     cashmanager_info_content_type = (
+    #         "GotówkaKierownik.InfoCT",
+    #         "",
+    #         "CashManager.InfoCT",
+    #         {}
+    #     )
+    #     return self._run_build_and_publish_content_type(
+    #         ct_name=cashmanager_info_columns[0],
+    #         ct_description=cashmanager_info_columns[1],
+    #         ct_group=cashmanager_info_columns[2],
+    #         ct_parent=cashmanager_info_columns[3],
+    #         columns=cashmanager_info_content_type
+    #     )
