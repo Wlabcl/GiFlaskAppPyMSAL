@@ -1,12 +1,12 @@
-from dataclasses import asdict
-import time
+from typing import Dict, Generator, List
 from logger.logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
 from .allegro_service import AllegroReportBuilder
 
-import os
-import datetime
+import holidays
+import time
+from datetime import date, timedelta
 from bs4 import BeautifulSoup
 
 
@@ -181,11 +181,58 @@ class CTHubAdminClientService:
     def __init__(self, cth_process_client: CTHubAdminClient):
         self.client = cth_process_client
 
-        self.test_site_id = "sblgroupspzoo.sharepoint.com,abe86290-c4c0-4256-a3c9-022069d79349,fc03425a-0285-44fa-a905-13f634ce9a90"
+        self.site_inwestycji = {
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites/$entity",
+            "createdDateTime": "2025-12-17T16:48:30.58Z",
+            "description": "SBL GROUP Inwestycji",
+            "displayName": "Inwestycji",
+            "id": "sblgroupspzoo.sharepoint.com,e618f931-c7a2-4fb4-83f3-d25774571bfc,c86db38c-0b19-4821-abee-f8ec9b4a4a89",
+            "lastModifiedDateTime": "2025-12-17T19:16:05Z",
+            "name": "inwestycji",
+            "root": {},
+            "siteCollection": {
+                "hostname": "sblgroupspzoo.sharepoint.com"
+            },
+            "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji"
+        }
+
+        self.list_mask_calendar = {
+            "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ce618f931-c7a2-4fb4-83f3-d25774571bfc%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/lists/$entity",
+            "@odata.etag": "\"ff8e8643-df88-466f-a8e2-f49b6117a754,50\"",
+            "createdBy": {
+                "user": {
+                "displayName": "Vitali  Pivavarchyk",
+                "email": "v.pivavarchyk@sblgroup.pl",
+                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
+                }
+            },
+            "createdDateTime": "2025-12-17T17:37:42Z",
+            "description": "",
+            "displayName": "mask_calendar",
+            "eTag": "\"ff8e8643-df88-466f-a8e2-f49b6117a754,50\"",
+            "id": "ff8e8643-df88-466f-a8e2-f49b6117a754",
+            "lastModifiedBy": {
+                "user": {
+                "displayName": "Vitali  Pivavarchyk",
+                "email": "v.pivavarchyk@sblgroup.pl",
+                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
+                }
+            },
+            "lastModifiedDateTime": "2025-12-17T19:16:05Z",
+            "list": {
+                "contentTypesEnabled": True,
+                "hidden": False,
+                "template": "genericList"
+            },
+            "name": "mask_calendar",
+            "parentReference": {
+                "siteId": "sblgroupspzoo.sharepoint.com,e618f931-c7a2-4fb4-83f3-d25774571bfc,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+            },
+            "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji/Lists/mask_calendar"
+            }
 
         # Назначение: единый источник статусов дня (воскресенье, праздник, рабочий и т.п.). Индексы: комбинированный индекс (Year, Month, Day) и индекс на Date.
         self.mask_calendar_columns = [
-            # TODO: как использовать базовое поле - "Title"
             # TODO: руками? новый termSet -> ("term", "mask_tags", "Tag", "Zarządzane metadane. Dodatkowe kategorie (schoolHoliday, bankHoliday...)", "_calendar_mask", None),
             ("number", "mask_year", "Rok", "Rok. Indeks", "_calendar_mask", {
                 "decimalPlaces": "none",
@@ -212,7 +259,7 @@ class CTHubAdminClientService:
                 # "indexed": True
             }),
             # TODO: проверить тип, добавить интексацию. поле использовать для фильтров и lookups
-            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", None)  #  {"enforceUniqueValues": True, "required": True}),
+            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", None),  #  {"enforceUniqueValues": True, "required": True}),
             ("choice", "status_key", "Status dnia", "Typ dnia", "_calendar_mask", {
                 "choices": ["Praca", "Weekend", "Święta", "Inne"],
                 "displayAs": "dropDownMenu",
@@ -369,14 +416,7 @@ class CTHubAdminClientService:
 
 
     def run(self):
-        data = []
-        r1 = self._run_build_and_publish_content_type(self.mask_calendar_content_type, self.mask_calendar_columns)
-        r2 = self._run_build_and_publish_content_type(self.daytime_work_content_type, self.daytime_work_columns)
-        r3 = self._run_build_and_publish_content_type(self.ewidencja_czasu_content_type, self.ewidencja_czasu_columns)
-        data.append(r1)
-        data.append(r2)
-        data.append(r3)
-        return data
+        return self.add_mask_calendar_items()
 
     def _run_build_and_publish_content_type(self, content_type: tuple, columns: list[tuple]) -> str:
         
@@ -403,7 +443,48 @@ class CTHubAdminClientService:
 
         return self.client.publish_content_type(ct_id)
 
+    def add_mask_calendar_items(self):
+        data = []
+        for item in self._generate_mask_calendar_items():
+            payload = {"fields": item}
+            resp_item = self.client.post(
+                f"/sites/{self.site_inwestycji.get("id")}/lists/{self.list_mask_calendar.get("id")}/items",
+                json=payload)
+            data.append(resp_item.json())
+            time.sleep(0.3)
+        return {"count": len(data), "data": data}
 
+    def _generate_mask_calendar_items(self, start_year: int = 2024, end_year: int = 2028):
+        pl_holidays = holidays.PL(years=range(2022, 2036))
+
+        current = date(start_year, 1, 1)
+        end = date(end_year, 12, 31)
+
+        while current <= end:
+            is_weekend = current.weekday() >= 6
+            is_holiday = current in pl_holidays
+            status_label = None
+
+            if is_holiday:
+                status = "Święta"
+                status_label = pl_holidays[current]
+            elif is_weekend:
+                status = "Weekend"
+            else:
+                status = "Praca"
+
+            yield {
+                "mask_year": current.year,
+                "mask_month": current.month,
+                "mask_day": current.day,
+                "mask_date": current.isoformat(),
+                "status_key": status,
+                "mask_isWeekend": is_weekend,
+                "mask_isHoliday": is_holiday,
+                "status_label": status_label,
+            }
+            current += timedelta(days=1)
+        
     # def create_company_content_type(self) -> str:
     #     company_info_columns = [
     #         # Базовый столбец "myItem" ("text", "Title", "Название", "", "_info_contractor", None),

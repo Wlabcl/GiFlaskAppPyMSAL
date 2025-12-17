@@ -267,8 +267,8 @@ class CTHubAdminClient(GraphBaseClient):
                 "displayAs": extra.get("displayAs", "default") if extra else "default",
                 "format": extra.get("format", "dateOnly") if extra else "dateOnly"
             },
-            "enforceUniqueValues": extra.get("enforceUniqueValues", False),
-            "required": extra.get("required", False)
+            "enforceUniqueValues": extra.get("enforceUniqueValues", False) if extra else False,
+            "required": extra.get("required", False) if extra else False
         }
         return self._post_column(payload)
 
@@ -378,21 +378,9 @@ class CTHubAdminClient(GraphBaseClient):
             "name": internal,
             "description": desc,
             "columnGroup": group,
-            "term": {
-                "allowMultipleValues": extra.get("allowMultipleValues", False) if extra else False,
-                "showFullyQualifiedName": extra.get("showFullyQualifiedName", False) if extra else False,
-                "termSet": {
-                    "createdDateTime": "2025-12-04T08:50:36.093Z",
-                    "description": "",
-                    "id": "b6d10352-3fae-4c96-9e4b-ac865daa8e2c",
-                    "localizedNames": {
-                        "languageTag": "pl-PL",
-                        "name": "Typ Kontrahenta",
-                        "isDefault": True
-                    }
-                },
-                # "parentTerm": "1108f15a-88a2-481b-91bc-a68e32f60ed0"
-            }
+            "defaultValue": {"value": ""},
+            # "sourceContentType": {"id": "0x0100629AAE86CF8C31499A946FDF5CEEB7AF02", "name": "Info Kalendarz" },
+            # "term": {"allowMultipleValues": True, "showFullyQualifiedName": False}, "type": "multiterm"
         }
         return self._post_column(payload)
 
@@ -468,4 +456,4 @@ class CTHubAdminClient(GraphBaseClient):
         return self.get(f"/sites/{self.content_type_hub_site_id}/termStore/groups/{self.term_group_company.get("id")}/sets").json()
     
     def get_ct_columns(self):
-        return self.get_all(f"/sites/{self.content_type_hub_site_id}/contentTypes/0x01002D974AEE30727742AE4A673E13ED16E102/columns")
+        return self.get_all(f"/sites/{self.content_type_hub_site_id}/contentTypes/0x0100629AAE86CF8C31499A946FDF5CEEB7AF02/columns")
