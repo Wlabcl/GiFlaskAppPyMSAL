@@ -193,7 +193,7 @@ class CTHubAdminClientService:
                 "minimum": 2022,
                 "maximum": 2035,
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             ("number", "mask_month", "Miesiąc", "Numer Miesiąca. Indeks", "_calendar_mask", {
                 "decimalPlaces": "none",
@@ -201,7 +201,7 @@ class CTHubAdminClientService:
                 "minimum": 1,
                 "maximum": 12,
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             ("number", "mask_day", "Dzień ", "Dzień. Indeks", "_calendar_mask", {
                 "decimalPlaces": "none",
@@ -209,13 +209,10 @@ class CTHubAdminClientService:
                 "minimum": 1,
                 "maximum": 31,
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             # TODO: проверить тип, добавить интексацию. поле использовать для фильтров и lookups
-            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", {
-                "enforceUniqueValues": True,
-                "required": True
-            }),
+            ("dateTime", "mask_date", "Data", "YYYY-MM-DD. Indeks", "_calendar_mask", None)  #  {"enforceUniqueValues": True, "required": True}),
             ("choice", "status_key", "Status dnia", "Typ dnia", "_calendar_mask", {
                 "choices": ["Praca", "Weekend", "Święta", "Inne"],
                 "displayAs": "dropDownMenu",
@@ -230,9 +227,9 @@ class CTHubAdminClientService:
             ("multiline_text", "mask_notes", "Notatki", "", "_calendar_mask", None)
         ]
         self.mask_calendar_content_type = (
-            "MaskaKalendarza.InfoCT",
+            "Info Kalendarz",
             "Lista służbowa, wypełniana raz na cały rok. Lista ta: przechowuje wszystkie cechy miesiąca, pozwala łatwo obliczyć kolorystykę, nie psuje się od lutego/świętów/zmiany kalendarza.",
-            "CalendarMask.InfoCT",
+            "Ewidencja.InfoCT",
             {}
         )
 
@@ -266,7 +263,7 @@ class CTHubAdminClientService:
             # }),
             ("dateTime", "dt_work_date", "Data", "Data wykonania prac", "_daytime_work", {
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             ("number", "dt_hours", "Liczba godzin", "Liczba przepracowanych godzin", "_daytime_work", {
                 "decimalPlaces": "one",
@@ -288,9 +285,9 @@ class CTHubAdminClientService:
             }),
         ]
         self.daytime_work_content_type = (
-            "CzasPracyDzienny.InfoCT",
+            "Czas Pracy Dzienny",
             "Lista Wykonanie w ciągu dnia. Przeznaczenie: przechowywanie szczegółowych informacji o faktycznie wykonanych pracach. Cechy szczególne: Na każdy dzień — 0, 1 lub kilka wpisów (w zależności od modelu rozliczeniowego). Dane można agregować według daty i pracownika podczas wyświetlania w 'Taśmie godzinowej'.",
-            "WorkDayTime.InfoCT",
+            "Ewidencja.InfoCT",
             {}
         )
 
@@ -312,7 +309,7 @@ class CTHubAdminClientService:
                 "minimum": 2022,
                 "maximum": 2035,
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             ("number", "ew_month", "Miesiąc", "Numer Miesiąca. Indeks", "_ewidencja_czasu", {
                 "decimalPlaces": "none",
@@ -320,7 +317,7 @@ class CTHubAdminClientService:
                 "minimum": 1,
                 "maximum": 12,
                 "required": True,
-                "indexed": True
+                # "indexed": True
             }),
             ("text", "ew_day01",  "1", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
             ("text", "ew_day02",  "2", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
@@ -362,9 +359,9 @@ class CTHubAdminClientService:
             # Создавать в ручную, заполнять через Power Avtomation ("url", "ew_url_form", "Formularza edycji", "Szablon odnośnika do formularza edycji tego wiersza", "_ewidencja_czasu", None)
         ]
         self.ewidencja_czasu_content_type = (
-            "KartaCzasu.InfoCT",
+            "Czasu Pracy",
             "Karta czasu pracy pracowników. Przeznaczenie: wizualna prezentacja stanu miesiąca: 1 wiersz — 31 kwadratów-dni. Cechy szczególne: Wszystkie kwadraty są klikalne - przejście do odpowiedniego wpisu na liście 'Wykonanie dzienne'. Kolor jest określany przez listę 'Kalendarz-Maska'.",
-            "TableHours.InfoCT",
+            "Ewidencja.InfoCT",
             {}
         )
 
@@ -372,14 +369,14 @@ class CTHubAdminClientService:
 
 
     def run(self):
-        test_site_lists = []
-        for name in ["test_mask_calendar", "test_daytime_work", "test_ewidencja_czasu"]:
-            lst = self.client.create_list(
-                site_id=self.test_site_id,
-                name=name
-            )
-            test_site_lists.append(lst)
-        return test_site_lists
+        data = []
+        r1 = self._run_build_and_publish_content_type(self.mask_calendar_content_type, self.mask_calendar_columns)
+        r2 = self._run_build_and_publish_content_type(self.daytime_work_content_type, self.daytime_work_columns)
+        r3 = self._run_build_and_publish_content_type(self.ewidencja_czasu_content_type, self.ewidencja_czasu_columns)
+        data.append(r1)
+        data.append(r2)
+        data.append(r3)
+        return data
 
     def _run_build_and_publish_content_type(self, content_type: tuple, columns: list[tuple]) -> str:
         
@@ -391,9 +388,13 @@ class CTHubAdminClientService:
         )
         ct_id = ct_resp.get("id")
 
+        logger.debug(f"[content_type] {ct_resp}")
+
         for col in columns:
             col_resp = self.client.create_site_column(col)
             col_id = col_resp.get("id")
+
+            logger.debug(f"[column] {col_resp}")
 
             self.client.add_site_column_to_content_type(
                 column_id=col_id,

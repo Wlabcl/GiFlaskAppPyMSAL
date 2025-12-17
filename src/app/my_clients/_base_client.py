@@ -56,7 +56,7 @@ class GraphBaseClient(ABC):
         """Отправляет GET-запрос к Graph API."""
         resp = requests.get(self._url(endpoint), headers=self._headers(), **kw)
         if resp.status_code == 404:
-            logger.debug(f"[{resp.status_code}] [{resp.text}]")
+            logger.debug(f"[{resp.status_code}] [{resp.text.title}]")
             return resp
         self._check(resp)
         return resp

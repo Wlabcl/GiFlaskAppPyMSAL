@@ -18,7 +18,7 @@ class CTHubAdminClient(GraphBaseClient):
         
         self.base_list_content_type_item = {
             "name": "myItem",
-            "id": "0x01002D974AEE30727742AE4A673E13ED16E1"
+            "id": "0x0100629AAE86CF8C31499A946FDF5CEEB7AF"
         }
         self.base_drive_content_type_document_set = {
             "name": "Document Set",
@@ -40,6 +40,11 @@ class CTHubAdminClient(GraphBaseClient):
 
 # ======== COLUMNS AND CONTENT TYPE
     # TODO: def update_columns(self):
+    # TODO: def delete_columns(self):
+    # TODO: def update_content_type(self):
+    # TODO: def delete_content_type(self):
+    # TODO: def update_list(self): индексы, имена столбцов
+    # TODO: def delete_list(self):
     # ---- MAIN METHODS FOR DEEPLY ON SITE COLUMNS AND CONTENT TYPE
     def create_site_column(self, column: tuple) -> dict:
         """
