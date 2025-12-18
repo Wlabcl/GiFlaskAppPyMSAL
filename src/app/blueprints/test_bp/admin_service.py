@@ -1,4 +1,3 @@
-from typing import Dict, Generator, List
 from logger.logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
@@ -198,38 +197,38 @@ class CTHubAdminClientService:
 
         self.list_mask_calendar = {
             "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ce618f931-c7a2-4fb4-83f3-d25774571bfc%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/lists/$entity",
-            "@odata.etag": "\"ff8e8643-df88-466f-a8e2-f49b6117a754,50\"",
+            "@odata.etag": "\"558ad607-800b-4bd4-9606-f8ded9555433,30\"",
             "createdBy": {
-                "user": {
+            "user": {
                 "displayName": "Vitali  Pivavarchyk",
                 "email": "v.pivavarchyk@sblgroup.pl",
                 "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
-                }
-            },
-            "createdDateTime": "2025-12-17T17:37:42Z",
-            "description": "",
-            "displayName": "mask_calendar",
-            "eTag": "\"ff8e8643-df88-466f-a8e2-f49b6117a754,50\"",
-            "id": "ff8e8643-df88-466f-a8e2-f49b6117a754",
-            "lastModifiedBy": {
-                "user": {
-                "displayName": "Vitali  Pivavarchyk",
-                "email": "v.pivavarchyk@sblgroup.pl",
-                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
-                }
-            },
-            "lastModifiedDateTime": "2025-12-17T19:16:05Z",
-            "list": {
-                "contentTypesEnabled": True,
-                "hidden": False,
-                "template": "genericList"
-            },
-            "name": "mask_calendar",
-            "parentReference": {
-                "siteId": "sblgroupspzoo.sharepoint.com,e618f931-c7a2-4fb4-83f3-d25774571bfc,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
-            },
-            "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji/Lists/mask_calendar"
             }
+            },
+            "createdDateTime": "2025-12-18T14:50:55Z",
+            "description": "",
+            "displayName": "calendar",
+            "eTag": "\"558ad607-800b-4bd4-9606-f8ded9555433,30\"",
+            "id": "558ad607-800b-4bd4-9606-f8ded9555433",
+            "lastModifiedBy": {
+            "user": {
+                "displayName": "Vitali  Pivavarchyk",
+                "email": "v.pivavarchyk@sblgroup.pl",
+                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
+            }
+            },
+            "lastModifiedDateTime": "2025-12-18T14:55:58Z",
+            "list": {
+            "contentTypesEnabled": True,
+            "hidden": False,
+            "template": "genericList"
+            },
+            "name": "calendar",
+            "parentReference": {
+            "siteId": "sblgroupspzoo.sharepoint.com,e618f931-c7a2-4fb4-83f3-d25774571bfc,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+            },
+            "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji/Lists/calendar"
+        }
 
         # Назначение: единый источник статусов дня (воскресенье, праздник, рабочий и т.п.). Индексы: комбинированный индекс (Year, Month, Day) и индекс на Date.
         self.mask_calendar_columns = [
