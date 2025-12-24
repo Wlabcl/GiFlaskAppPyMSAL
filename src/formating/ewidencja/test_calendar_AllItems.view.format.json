@@ -1,0 +1,25 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/sp/v2/row-formatting.schema.json",
+  "hideSelection": true,
+  "rowFormatter": {
+    "elmType": "a",
+    "attributes": {
+      "href": "='EditForm.aspx?ID=' + [$ID]"
+    },
+    "style": {
+      "display": "flex",
+      "align-items": "center",
+      "justify-content": "center",
+      "width": "32px",
+      "height": "32px",
+      "border-radius": "4px",
+      "border": "1px solid #999",
+      "font-size": "13px",
+      "font-weight": "600",
+      "text-decoration": "none",
+      "color": "#000",
+      "background-color": "=if(toDateString([$mask_date]) == toDateString(@now), '#dff6dd', if([$mask_isHoliday] == true, '#fde7e9', if([$mask_isWeekend] == true, '#fff4ce', '#ffffff')))"
+    },
+    "txtContent": "[$mask_day]"
+  }
+}
