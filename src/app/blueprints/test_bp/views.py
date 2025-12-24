@@ -6,6 +6,3 @@ from app.views import BaseView
 class TestView(BaseView):
     def index(self):
         return render_template('test_bp/index.html')
-
-
-

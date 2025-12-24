@@ -7,7 +7,7 @@ from bs4 import BeautifulSoup
 
 from app.models import field, dataclass
 from app.entities import MessageEntity, OrderItemEntity, DeliveryEntity, SellerEntity, PaymentEntity, ProjectEntity, OrderEntity, WorkerEntity
-from logger.logger import logger
+from logger import logger
 
 
 @dataclass

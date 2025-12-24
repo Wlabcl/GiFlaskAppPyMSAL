@@ -1,4 +1,4 @@
-from logger.logger import log_methods, logger
+from logger import log_methods, logger
 from app.my_clients import AdminClientSPO, CTHubAdminClient
 from app.models import Message
 from .allegro_service import AllegroReportBuilder
@@ -415,7 +415,8 @@ class CTHubAdminClientService:
 
 
     def run(self):
-        return self.add_mask_calendar_items()
+        # return self.add_mask_calendar_items()
+        pass
 
     def _run_build_and_publish_content_type(self, content_type: tuple, columns: list[tuple]) -> str:
         

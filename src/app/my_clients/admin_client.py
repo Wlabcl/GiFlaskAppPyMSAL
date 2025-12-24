@@ -4,7 +4,7 @@ from datetime import datetime
 import time
 import hashlib
 
-from logger.logger import log_methods, logger
+from logger import logger
 from app.models import Message, MessageAttachment, MessageBody
 from ._base_client import GraphBaseClient
 

@@ -1,4 +1,4 @@
-from logger.logger import log_methods, logger
+from logger import log_methods, logger
 from app.my_clients import TestClient
 import time
 import json

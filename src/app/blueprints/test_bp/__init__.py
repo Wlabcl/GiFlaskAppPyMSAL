@@ -1,5 +1,5 @@
 from flask import Blueprint, current_app, url_for
-from app.clients_config import CLIENTS
+
 
 test_bp = Blueprint(
     name='test_bp',
@@ -15,8 +15,12 @@ def get_blueprint_paths(app, blueprint):
     Возвращает словарь маршрутов blueprints,
     автоматически подставляя client_name в URL, если он нужен.
     """
+    from app import clients
+
     routes = {}
+
     for rule in app.url_map.iter_rules():
+
         if rule.endpoint.startswith(blueprint.name + '.'):
             endpoint = rule.endpoint.split('.')[-1]
 
@@ -27,11 +31,10 @@ def get_blueprint_paths(app, blueprint):
                         "client": name,
                         "url": url_for(rule.endpoint, client_name=name)
                     }
-                    for name in CLIENTS.keys()
+                    for name in clients.keys()
                 ]
             else:
                 routes[endpoint] = url_for(rule.endpoint)
-
     return routes
 
 

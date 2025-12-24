@@ -1,4 +1,4 @@
-from logger.logger import logger, log_methods
+from logger import logger, log_methods
 from abc import ABC, abstractmethod
 import requests
 

@@ -1,10 +1,8 @@
 from flask import Flask, render_template
 
-from app.auth import GraphAuth
-from app.clients_config import CLIENTS, GRAPH_BASE_URL
-
-from app.my_clients import TestClient, AdminClientSPO, CTHubAdminClient
-
+from .auth import GraphAuth
+from .config import PnPAppClientConfig
+from .my_clients import TestClient, AdminClientSPO, CTHubAdminClient
 from .blueprints import register_blueprints
 
 
@@ -17,13 +15,14 @@ def create_app():
     )
     global clients
 
-    for name, cfg in CLIENTS.items():
-        auth = GraphAuth(cfg["CLIENT_ID"], cfg["CLIENT_SECRET"], cfg["TENANT_ID"])
-        clients[name] = {
-            "test": TestClient(auth, base_url=GRAPH_BASE_URL),
-            "adminSPO": AdminClientSPO(auth, base_url=GRAPH_BASE_URL),
-            "ct_hub_admin": CTHubAdminClient(auth, base_url=GRAPH_BASE_URL),
-        }
+    cfg = PnPAppClientConfig()
+    auth = GraphAuth(cfg)
+
+    clients[cfg.client_name] = {
+        "test": TestClient(auth, cfg.base_url),
+        "adminSPO": AdminClientSPO(auth, cfg.base_url),
+        "ct_hub_admin": CTHubAdminClient(auth, cfg.base_url),
+    }
 
     register_blueprints(app)
 

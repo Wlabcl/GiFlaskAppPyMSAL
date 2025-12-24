@@ -4,7 +4,7 @@ from datetime import datetime
 import time
 from urllib.parse import quote
 
-from logger.logger import log_methods, logger
+from logger import log_methods, logger
 from app.models import Message, MessageAttachment, messages_to_dataframe
 from ._base_client import GraphBaseClient
 

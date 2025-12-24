@@ -3,8 +3,8 @@ from . import test_bp
 from .views import TestView
 from .test_service import TestClientService
 from .admin_service import AdminClientService, CTHubAdminClientService
-from app.routes.base_route import BaseRoute
-from logger.logger import log_methods
+from app.routes import BaseRoute
+from logger import log_methods
 
 
 test_view = TestView()
