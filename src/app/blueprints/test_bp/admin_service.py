@@ -4,6 +4,7 @@ from app.models import Message
 from .allegro_service import AllegroReportBuilder
 
 import holidays
+from calendar import monthrange
 import time
 from datetime import date, timedelta
 from bs4 import BeautifulSoup
@@ -195,7 +196,41 @@ class CTHubAdminClientService:
             "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji"
         }
 
-        self.list_mask_calendar = {
+        self.list_calendarmask = {
+            "@odata.etag": "\"b2f57f47-e6bf-4e04-9295-b337a0dd50ed,8\"",
+            "createdBy": {
+            "user": {
+                "displayName": "Vitali  Pivavarchyk",
+                "email": "v.pivavarchyk@sblgroup.pl",
+                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
+            }
+            },
+            "createdDateTime": "2025-12-29T09:07:28Z",
+            "description": "",
+            "displayName": "calendar.mask",
+            "eTag": "\"b2f57f47-e6bf-4e04-9295-b337a0dd50ed,8\"",
+            "id": "b2f57f47-e6bf-4e04-9295-b337a0dd50ed",
+            "lastModifiedBy": {
+            "user": {
+                "displayName": "Vitali  Pivavarchyk",
+                "email": "v.pivavarchyk@sblgroup.pl",
+                "id": "538c5816-2461-4eca-87a6-4b98a6707fbb"
+            }
+            },
+            "lastModifiedDateTime": "2025-12-29T09:57:56Z",
+            "list": {
+            "contentTypesEnabled": False,
+            "hidden": False,
+            "template": "genericList"
+            },
+            "name": "calendarmask",
+            "parentReference": {
+            "siteId": "sblgroupspzoo.sharepoint.com,e618f931-c7a2-4fb4-83f3-d25774571bfc,c86db38c-0b19-4821-abee-f8ec9b4a4a89"
+            },
+            "webUrl": "https://sblgroupspzoo.sharepoint.com/sites/inwestycji/Lists/calendarmask"
+        }
+
+        self.list_calendar = {
             "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#sites('sblgroupspzoo.sharepoint.com%2Ce618f931-c7a2-4fb4-83f3-d25774571bfc%2Cc86db38c-0b19-4821-abee-f8ec9b4a4a89')/lists/$entity",
             "@odata.etag": "\"558ad607-800b-4bd4-9606-f8ded9555433,30\"",
             "createdBy": {
@@ -415,8 +450,9 @@ class CTHubAdminClientService:
 
 
     def run(self):
-        # return self.add_mask_calendar_items()
-        pass
+        data = []
+
+        return {"count": len(data), "data": data}
 
     def _run_build_and_publish_content_type(self, content_type: tuple, columns: list[tuple]) -> str:
         
@@ -443,15 +479,33 @@ class CTHubAdminClientService:
 
         return self.client.publish_content_type(ct_id)
 
-    def add_mask_calendar_items(self):
+    def add_calendar_items(self):
         data = []
         for item in self._generate_mask_calendar_items():
             payload = {"fields": item}
             resp_item = self.client.post(
-                f"/sites/{self.site_inwestycji.get("id")}/lists/{self.list_mask_calendar.get("id")}/items",
+                f"/sites/{self.site_inwestycji.get("id")}/lists/{self.list_calendar.get("id")}/items",
                 json=payload)
             data.append(resp_item.json())
             time.sleep(0.3)
+        return {"count": len(data), "data": data}
+
+    def add_mask_calendar_items(self):
+        data = []
+        masks = self._generate_month_masks(2024, 2028)
+
+        for k, i in masks.items():
+            cm_item = {
+                "cmask_year_month": k,
+                "cmask_cmask": str(i)
+            }
+            payload = {"fields": cm_item}
+            resp_item = self.client.post(
+                f"/sites/{self.site_inwestycji.get("id")}/lists/{self.list_calendarmask.get("id")}/items",
+                json=payload)
+            data.append(resp_item.json())
+            time.sleep(0.3)
+
         return {"count": len(data), "data": data}
 
     def _generate_mask_calendar_items(self, start_year: int = 2024, end_year: int = 2028):
@@ -484,7 +538,50 @@ class CTHubAdminClientService:
                 "status_label": status_label,
             }
             current += timedelta(days=1)
-        
+
+    def _generate_month_masks(self, start_year: int = 2024, end_year: int = 2028):
+        pl_holidays = holidays.PL(years=range(start_year, end_year + 1))
+
+        masks = {}
+
+        for year in range(start_year, end_year + 1):
+            for month in range(1, 13):
+                _, last_day = monthrange(year, month)
+
+                month_mask = {}
+
+                # 1. Заполняем 1..31 как NA
+                for d in range(1, 32):
+                    month_mask[str(d)] = {
+                        "t": "NA",
+                        "w": False,
+                        "h": False,
+                    }
+
+                # 2. Заполняем реальные дни месяца
+                for day in range(1, last_day + 1):
+                    current = date(year, month, day)
+
+                    is_weekend = current.weekday() >= 6
+                    is_holiday = current in pl_holidays
+
+                    if is_holiday:
+                        t = "Ho"
+                    elif is_weekend:
+                        t = "WE"
+                    else:
+                        t = "P"
+
+                    month_mask[str(day)] = {
+                        "t": t,
+                        "w": is_weekend,
+                        "h": is_holiday,
+                    }
+
+                masks[f"{year}.{month}"] = month_mask
+
+        return masks
+
     # def create_company_content_type(self) -> str:
     #     company_info_columns = [
     #         # Базовый столбец "myItem" ("text", "Title", "Название", "", "_info_contractor", None),

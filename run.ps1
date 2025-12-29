@@ -56,6 +56,7 @@ if (Test-Path ".\requirements.txt") {
 if (Test-Path ".\src\run.py") {
     Write-Host ">>> Запускаю run.py..."
     & $VenvPython .\src\run.py
+    # & $VenvPython .\src\test.py
 } else {
     Write-Host ">>> Файл run.py не найден. Проверяю версию Python..."
     & $VenvPython --version
