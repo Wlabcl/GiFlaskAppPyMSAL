@@ -461,7 +461,7 @@ class CTHubAdminClientService:
             # Создавать в ручную, заполнять через Power Avtomation ("url", "company_site_url", "Strona WWW", "", "_info_company", None),
             
             # TODO: Сделать общийм для: company, contact, project, worker
-            ("multiline_text", "company_address", "Adres firmy", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_company", None),
+            ("text", "company_address", "Adres firmy", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_company", None),
             ("text", "company_city", "Miasto", "", "_info_company", None),
             ("text", "company_postal_code", "Kod pocztowy", "", "_info_company", None),
             ("text", "company_country", "Kraj", "", "_info_company", None),
@@ -489,7 +489,7 @@ class CTHubAdminClientService:
             # ("choice", "worker_Department", "Dział", "", "_info_worker", None),
             # ("choice", "worker_Position", "Stanowisko", "", "_info_worker", None),
             # ("lookup", "companyReference", "Powiązany Kontrahent", "", "_info_worker", None),
-            ("multiline_text", "worker_address", "Adres Pracownika", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_worker", None),
+            ("text", "worker_address", "Adres Pracownika", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_worker", None),
             ("text", "worker_city", "Miasto", "", "_info_worker", None),
             ("text", "worker_postal_code", "Kod pocztowy", "", "_info_worker", None),
             ("text", "worker_country", "Kraj", "", "_info_worker", None),
@@ -515,7 +515,7 @@ class CTHubAdminClientService:
             # ("Lookup", "project_project", "Родительский проект", "Иерархия проектов/подразделений", "_info_project", None),
             # ("text", "project_manager", "Руководитель", "Фио или ссылка на список сотрудников", "_info_project", None),
             # ("choice", "project_status", "Статус", "Активен/Закрыт/Заморожен", "_info_project", None),
-            ("multiline_text", "project_address", "Adres Inwestycji", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_project", None),
+            ("text", "project_address", "Adres Inwestycji", "Ul. Nazwa:str #domu:int #mieszkańia:int", "_info_project", None),
             ("text", "project_city", "Miasto", "", "_info_project", None),
             ("text", "project_postal_code", "Kod pocztowy", "", "_info_project", None),
             ("text", "project_country", "Kraj", "", "_info_project", None),
