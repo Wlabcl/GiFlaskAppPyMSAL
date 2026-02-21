@@ -534,13 +534,74 @@ class CTHubAdminClientService:
 
     def run(self):
         data = []
-        c = self._run_build_and_publish_content_type(self.company_content_type, self.company_columns)
-        w = self._run_build_and_publish_content_type(self.worker_content_type, self.worker_columns)
-        p = self._run_build_and_publish_content_type(self.project_info_content_type, self.project_info_columns)
+        czasu_columns = [
+            ("text", "ka_day01",  "KA1", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day02",  "KA2", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day03",  "KA3", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day04",  "KA4", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day05",  "KA5", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day06",  "KA6", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day07",  "KA7", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day08",  "KA8", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day09",  "KA9", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day10", "KA10", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day11", "KA11", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day12", "KA12", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day13", "KA13", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day14", "KA14", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day15", "KA15", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day16", "KA16", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day17", "KA17", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day18", "KA18", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day19", "KA19", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day20", "KA20", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day21", "KA21", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day22", "KA22", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day23", "KA23", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day24", "KA24", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day25", "KA25", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day26", "KA26", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day27", "KA27", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day28", "KA28", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day29", "KA29", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day30", "KA30", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "ka_day31", "KA31", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day01",  "H1", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day02",  "H2", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day03",  "H3", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day04",  "H4", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day05",  "H5", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day06",  "H6", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day07",  "H7", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day08",  "H8", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day09",  "H9", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day10", "H10", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day11", "H11", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day12", "H12", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day13", "H13", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day14", "H14", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day15", "H15", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day16", "H16", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day17", "H17", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day18", "H18", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day19", "H19", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day20", "H20", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day21", "H21", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day22", "H22", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day23", "H23", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day24", "H24", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day25", "H25", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day26", "H26", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day27", "H27", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day28", "H28", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day29", "H29", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day30", "H30", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+            ("text", "h_day31", "H31", "Znaczenie dnia: godzina lub kod (B, OT, NP itp.)", "_ewidencja_czasu", None),
+        ]
 
-        data.append(c)
-        data.append(w)
-        data.append(p)
+        for c in czasu_columns:
+            a = self.client.create_site_column(c)
+            data.append(a)
 
         return {"count": len(data), "data": data}
 
